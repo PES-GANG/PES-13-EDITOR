@@ -1,0 +1,518 @@
+package editor;
+
+import java.awt.BorderLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.util.Properties;
+
+import javax.swing.JFileChooser;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JTabbedPane;
+import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import javax.swing.WindowConstants;
+
+/** PES Editor 2013 AIo: main window. */
+public class Editor extends JFrame {
+	public static final String VERSION = readVersion();
+	private static final File CONFIG = new File(System.getProperty("user.home"), ".pes2013editor.properties");
+
+	private EditFile file;
+	private final TeamPanel teamPanel = new TeamPanel(this);
+	private final TransferPanel transferPanel = new TransferPanel(this);
+	private final CupPanel cupPanel = new CupPanel(this);
+	private final JTabbedPane tabs = new JTabbedPane();
+	private final JLabel status = new JLabel(" Open your PES 2013 files (File > Open).");
+	private final Properties config = new Properties();
+
+	public Editor() {
+		super("PES Editor 2013 AIo " + VERSION);
+		loadConfig();
+		setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+		addWindowListener(new WindowAdapter() {
+			public void windowClosing(WindowEvent e) {
+				if (confirmLoseChanges()) System.exit(0);
+			}
+		});
+		setJMenuBar(menus());
+		tabs.addTab("Teams", teamPanel);
+		tabs.addTab("Transfers", transferPanel);
+		tabs.addTab("Cups", cupPanel);
+		tabs.setEnabled(false);
+		transferPanel.setOnChange(new Runnable() {
+			public void run() {
+				teamPanel.refresh();
+				updateTitle();
+			}
+		});
+		tabs.addChangeListener(new javax.swing.event.ChangeListener() {
+			public void stateChanged(javax.swing.event.ChangeEvent e) {
+				if (file == null) return;
+				if (tabs.getSelectedComponent() == transferPanel) transferPanel.refresh();
+				else if (tabs.getSelectedComponent() == cupPanel) cupPanel.refresh();
+				else teamPanel.refresh();
+				updateTitle();
+			}
+		});
+		getContentPane().add(tabs, BorderLayout.CENTER);
+		getContentPane().add(status, BorderLayout.SOUTH);
+		setSize(1320, 760);
+		setLocationRelativeTo(null);
+	}
+
+	private static String readVersion() {
+		try {
+			InputStream in = Editor.class.getResourceAsStream("/editor/version.txt");
+			if (in == null) return "dev";
+			byte[] b = new byte[64];
+			int n = in.read(b);
+			in.close();
+			return new String(b, 0, Math.max(n, 0), "UTF-8").trim();
+		} catch (IOException e) {
+			return "dev";
+		}
+	}
+
+	private JMenuBar menus() {
+		JMenuBar bar = new JMenuBar();
+		JMenu fm = new JMenu("File");
+		fm.add(item("Open...", KeyEvent.VK_O, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				openDialog();
+			}
+		}));
+		fm.add(item("Save", KeyEvent.VK_S, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				save(file == null ? null : file.file);
+			}
+		}));
+		fm.add(item("Save as...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				saveAs();
+			}
+		}));
+		fm.addSeparator();
+		fm.add(item("Exit", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (confirmLoseChanges()) System.exit(0);
+			}
+		}));
+		JMenu tm = new JMenu("Tools");
+		tm.add(item("Export players to CSV...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				exportCsv();
+			}
+		}));
+		tm.addSeparator();
+		tm.add(item("Edit league groups (leagues.txt)...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				editLeagues();
+			}
+		}));
+		tm.add(item("Reload league groups", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				teamPanel.reloadLeagues();
+				status.setText(" League groups from " + teamPanel.leaguesSource());
+			}
+		}));
+		tm.addSeparator();
+		JMenuItem decItem = item("Decrypt a save file...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				cryptFile(true);
+			}
+		});
+		decItem.setToolTipText("Decrypts a PES 2013 save file (EDIT.bin, OPTION.bin, ML, BAL...) into a readable .dec file for inspection or external tools.");
+		tm.add(decItem);
+		JMenuItem encItem = item("Encrypt a save file...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				cryptFile(false);
+			}
+		});
+		encItem.setToolTipText("Re-encrypts a decrypted .dec save file with valid PES 2013 checksums so the game can load it again.");
+		tm.add(encItem);
+		JMenu hm = new JMenu("Help");
+		hm.add(item("About", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				JOptionPane.showMessageDialog(Editor.this, "PES Editor 2013 AIo " + VERSION
+						+ "\nEditor for PES 2013 (PC) EDIT.bin, based on PES Editor AIo for PES 6.\n"
+						+ "javierchileno33 with Claude (Anthropic). GPL v3.\n\n"
+						+ "Knowledge base: github.com/javierchileno33/pes-2013-conocimietnos", "About",
+						JOptionPane.INFORMATION_MESSAGE);
+			}
+		}));
+		bar.add(fm);
+		bar.add(tm);
+		bar.add(hm);
+		return bar;
+	}
+
+	private JMenuItem item(String text, int key, ActionListener a) {
+		JMenuItem i = new JMenuItem(text);
+		if (key != 0) i.setAccelerator(KeyStroke.getKeyStroke(key, java.awt.Toolkit.getDefaultToolkit().getMenuShortcutKeyMask()));
+		i.addActionListener(a);
+		return i;
+	}
+
+	private JFileChooser chooser() {
+		String last = config.getProperty("lastFolder");
+		File dir = last != null ? new File(last) : new File(System.getProperty("user.home"),
+				"Documents" + File.separator + "KONAMI" + File.separator + "Pro Evolution Soccer 2013" + File.separator + "save");
+		return new JFileChooser(dir.isDirectory() ? dir : null);
+	}
+
+	private void openDialog() {
+		if (!confirmLoseChanges()) return;
+		String lastEdit = config.getProperty("lastEditFile", "");
+		if (lastEdit.isEmpty()) {
+			File def = new File(System.getProperty("user.home"),
+					"Documents" + File.separator + "KONAMI" + File.separator + "Pro Evolution Soccer 2013"
+							+ File.separator + "save" + File.separator + "EDIT.bin");
+			if (def.isFile()) lastEdit = def.getPath();
+		}
+		final javax.swing.JTextField editField = new javax.swing.JTextField(lastEdit, 38);
+		final javax.swing.JTextField gameField = new javax.swing.JTextField(config.getProperty("gameFolder", ""), 38);
+
+		javax.swing.JButton browseEdit = new javax.swing.JButton("Browse...");
+		browseEdit.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				File cur = new File(editField.getText().trim());
+				JFileChooser fc = cur.getParentFile() != null && cur.getParentFile().isDirectory()
+						? new JFileChooser(cur.getParentFile()) : chooser();
+				fc.setDialogTitle("Select EDIT.bin");
+				if (fc.showOpenDialog(Editor.this) == JFileChooser.APPROVE_OPTION) {
+					editField.setText(fc.getSelectedFile().getPath());
+				}
+			}
+		});
+		javax.swing.JButton browseGame = new javax.swing.JButton("Browse...");
+		browseGame.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				File cur = new File(gameField.getText().trim());
+				JFileChooser fc = new JFileChooser(cur.isDirectory() ? cur : null);
+				fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+				fc.setDialogTitle("Select PES 2013 game folder (with img\\ and kitserver)");
+				if (fc.showOpenDialog(Editor.this) == JFileChooser.APPROVE_OPTION) {
+					gameField.setText(fc.getSelectedFile().getPath());
+				}
+			}
+		});
+
+		javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridBagLayout());
+		java.awt.GridBagConstraints c = new java.awt.GridBagConstraints();
+		c.insets = new java.awt.Insets(4, 4, 4, 4);
+		c.anchor = java.awt.GridBagConstraints.WEST;
+
+		c.gridx = 0; c.gridy = 0; p.add(new JLabel("EDIT.bin file:"), c);
+		c.gridx = 1; c.fill = java.awt.GridBagConstraints.HORIZONTAL; c.weightx = 1; p.add(editField, c);
+		c.gridx = 2; c.fill = java.awt.GridBagConstraints.NONE; c.weightx = 0; p.add(browseEdit, c);
+
+		c.gridx = 0; c.gridy = 1; p.add(new JLabel("Game folder:"), c);
+		c.gridx = 1; c.fill = java.awt.GridBagConstraints.HORIZONTAL; c.weightx = 1; p.add(gameField, c);
+		c.gridx = 2; c.fill = java.awt.GridBagConstraints.NONE; c.weightx = 0; p.add(browseGame, c);
+
+		c.gridx = 0; c.gridy = 2; c.gridwidth = 3;
+		JLabel hint = new JLabel("<html><i>Game folder (optional) is used to read emblems, league logos, league tables, and kitserver GDB.</i></html>");
+		p.add(hint, c);
+
+		Object[] opts = { "Open", "Cancel" };
+		while (true) {
+			int r = JOptionPane.showOptionDialog(this, p, "Open PES 2013", JOptionPane.OK_CANCEL_OPTION,
+					JOptionPane.PLAIN_MESSAGE, null, opts, opts[0]);
+			if (r != 0) return;
+			File ef = new File(editField.getText().trim());
+			if (!ef.isFile()) {
+				JOptionPane.showMessageDialog(this, "Please choose an existing EDIT.bin file.", "Open PES 2013",
+						JOptionPane.WARNING_MESSAGE);
+				continue;
+			}
+			String gs = gameField.getText().trim();
+			if (!gs.isEmpty()) {
+				if (!applyGameFolder(new File(gs), false)) continue;
+			}
+			open(ef);
+			return;
+		}
+	}
+
+	public void open(File f) {
+		try {
+			file = EditFile.load(f);
+			config.setProperty("lastFolder", f.getParent() == null ? "." : f.getParent());
+			config.setProperty("lastEditFile", f.getPath());
+			saveConfig();
+			teamPanel.setFile(file);
+			transferPanel.setFile(file);
+			cupPanel.setFile(file);
+			tabs.setEnabled(true);
+			status.setText(" " + f.getPath() + "   " + file.players.size() + " players, " + file.teams.size()
+					+ " teams" + (file.wasEncrypted ? "" : "   (file was not encrypted)"));
+			updateTitle();
+		} catch (Exception e) {
+			JOptionPane.showMessageDialog(this, "Could not open " + f.getName() + ":\n" + e.getMessage(), "Error",
+					JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	private void updateTitle() {
+		setTitle("PES Editor 2013 AIo " + VERSION + (file == null ? "" : " - " + file.file.getName()
+				+ (file.isModified() ? " *" : "")));
+	}
+
+	private void save(File dest) {
+		if (file == null) return;
+		if (dest == null) {
+			saveAs();
+			return;
+		}
+		try {
+			file.save(dest, true);
+			status.setText(" Saved " + dest.getPath() + " (a backup .bak-<date> of the old file was made first).");
+			updateTitle();
+		} catch (IOException e) {
+			JOptionPane.showMessageDialog(this, "Could not save:\n" + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	private void saveAs() {
+		if (file == null) return;
+		JFileChooser fc = chooser();
+		fc.setSelectedFile(file.file);
+		if (fc.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) save(fc.getSelectedFile());
+	}
+
+	private boolean confirmLoseChanges() {
+		if (file == null || !file.isModified()) return true;
+		int r = JOptionPane.showConfirmDialog(this, "There are unsaved changes. Save them first?", "Unsaved changes",
+				JOptionPane.YES_NO_CANCEL_OPTION);
+		if (r == JOptionPane.YES_OPTION) {
+			save(file.file);
+			return !file.isModified();
+		}
+		return r == JOptionPane.NO_OPTION;
+	}
+
+	private void exportCsv() {
+		if (file == null) return;
+		JFileChooser fc = chooser();
+		fc.setSelectedFile(new File(fc.getCurrentDirectory(), "players.csv"));
+		if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+		try {
+			CsvExport.write(file, fc.getSelectedFile());
+			status.setText(" Exported " + file.players.size() + " players to " + fc.getSelectedFile().getPath());
+		} catch (IOException e) {
+			JOptionPane.showMessageDialog(this, "Could not export:\n" + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	/** Tools > Decrypt / Encrypt: works on any PES 2013 save file and writes a new file next to it. */
+	private void cryptFile(boolean decrypt) {
+		JFileChooser fc = chooser();
+		fc.setDialogTitle(decrypt ? "File to decrypt" : "Decrypted file to encrypt");
+		if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+		File in = fc.getSelectedFile();
+		try {
+			byte[] b = Files.readAllBytes(in.toPath());
+			if (!Pes13Crypt.hasMagic(b)) throw new IOException("Not a PES 2013 save file.");
+			byte[] out;
+			File dest;
+			if (decrypt) {
+				if (Pes13Crypt.isPlain(b)) throw new IOException("This file is not encrypted.");
+				Pes13Crypt.decrypt(b);
+				out = b;
+				dest = new File(in.getPath() + ".dec");
+			} else {
+				out = Pes13Crypt.encrypt(b);
+				String n = in.getName().endsWith(".dec") ? in.getName().substring(0, in.getName().length() - 4)
+						: in.getName() + ".enc";
+				dest = new File(in.getParentFile(), n);
+				if (dest.exists()) dest = new File(in.getParentFile(), n + ".enc");
+			}
+			FileOutputStream fo = new FileOutputStream(dest);
+			fo.write(out);
+			fo.close();
+			JOptionPane.showMessageDialog(this, "Written: " + dest.getPath());
+		} catch (IOException e) {
+			JOptionPane.showMessageDialog(this, e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	/** Called by panels after a change. */
+	public void changed() {
+		updateTitle();
+	}
+
+	/** The kitserver GDB; when not set and ask is true, asks for the game folder. */
+	public Gdb gdb(boolean ask) {
+		String g = config.getProperty("gdbFolder");
+		if (g != null && new File(g).isDirectory()) return new Gdb(new File(g));
+		if (!ask) return null;
+		JOptionPane.showMessageDialog(this, "Choose the PES 2013 game folder (the one with pes2013.exe and the kitserver folder).");
+		return chooseGameFolder() ? gdb(false) : null;
+	}
+
+	private boolean chooseGameFolder() {
+		String g = config.getProperty("gameFolder");
+		JFileChooser fc = new JFileChooser(g == null ? null : new File(g));
+		fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+		fc.setDialogTitle("PES 2013 game folder");
+		if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return false;
+		return applyGameFolder(fc.getSelectedFile(), true);
+	}
+
+	private boolean applyGameFolder(File folder, boolean refreshPanels) {
+		File gdb = Gdb.find(folder);
+		boolean img = new File(folder, "img").isDirectory();
+		if (gdb == null && !img) {
+			JOptionPane.showMessageDialog(this, "This does not look like the PES 2013 folder (no img folder and no kitserver\\GDB):\n"
+					+ folder.getPath(), "Game folder", JOptionPane.WARNING_MESSAGE);
+			return false;
+		}
+		config.setProperty("gameFolder", folder.getPath());
+		emblemTried = false;
+		emblemPack = null;
+		if (gdb != null) config.setProperty("gdbFolder", gdb.getPath());
+		else config.remove("gdbFolder");
+		saveConfig();
+		status.setText(" Game folder: " + folder.getPath() + (gdb != null ? "   Kitserver GDB: " + gdb.getPath() : "   (no kitserver GDB)"));
+		if (refreshPanels && file != null) {
+			teamPanel.reloadLeagues();
+			teamPanel.refresh();
+			cupPanel.refresh();
+		}
+		return true;
+	}
+
+	private EmblemPack emblemPack;
+	private String emblemProblem;
+	private boolean emblemTried;
+
+	/** The game's emblem pack (loaded once), or null; emblemsProblem() says why. */
+	public EmblemPack emblems() {
+		if (emblemTried) return emblemPack;
+		emblemTried = true;
+		File g = gameFolder(false);
+		if (g == null) {
+			emblemProblem = "Set the game folder (Tools > Game folder) to see emblems.";
+			emblemTried = false;
+			return null;
+		}
+		try {
+			emblemPack = new EmblemPack(g);
+			if (!emblemPack.hasNames()) {
+				emblemProblem = "The emblem pack (" + emblemPack.img + " entry " + emblemPack.entry + ") has no item names; use Tools > Textures.";
+				emblemPack = null;
+			} else {
+				status.setText(" Emblems: " + emblemPack.count("emblem_") + " in " + emblemPack.source.getPath() + " (entry " + emblemPack.entry + ")");
+			}
+		} catch (IOException e) {
+			emblemProblem = e.getMessage();
+		}
+		return emblemPack;
+	}
+
+	public String emblemsProblem() {
+		return emblemProblem == null ? "" : emblemProblem;
+	}
+
+	/** The game folder (with img); when not set and ask is true, asks for it. */
+	public File gameFolder(boolean ask) {
+		String g = config.getProperty("gameFolder");
+		if (g != null && new File(g, "img").isDirectory()) return new File(g);
+		if (!ask) return null;
+		JOptionPane.showMessageDialog(this, "Choose the PES 2013 game folder (the one with pes2013.exe and the img folder).");
+		return chooseGameFolder() ? gameFolder(false) : null;
+	}
+
+	public File exportFolder() {
+		String g = config.getProperty("exportFolder");
+		return g == null ? null : new File(g);
+	}
+
+	public void setExportFolder(File f) {
+		if (f == null) return;
+		config.setProperty("exportFolder", f.getPath());
+		saveConfig();
+	}
+
+	/**
+	 * Opens the leagues.txt of the open EDIT.bin's folder (one per patch); when there is none yet, it is
+	 * made from the groups in use, adding a group with the teams that are in no group.
+	 */
+	private void editLeagues() {
+		File f = new File(file != null ? file.file.getParentFile() : Leagues.jarDir(), "leagues.txt");
+		try {
+			if (!f.exists()) {
+				String src = teamPanel.leaguesSource();
+				if (file != null) {
+					Files.write(f.toPath(), Leagues.load(null).toText(file, src).getBytes("UTF-8"));
+				} else {
+					InputStream in = Editor.class.getResourceAsStream("/editor/leagues.txt");
+					Files.copy(in, f.toPath());
+					in.close();
+				}
+			}
+			JOptionPane.showMessageDialog(this, "Edit " + f.getPath() + "\nThen use Tools > Reload league groups.\n"
+					+ "Each [Group] is followed by team IDs, one per line.");
+			if (java.awt.Desktop.isDesktopSupported()) java.awt.Desktop.getDesktop().open(f);
+		} catch (Exception e) {
+			JOptionPane.showMessageDialog(this, "Could not open " + f.getPath() + ":\n" + e.getMessage());
+		}
+	}
+
+	private void loadConfig() {
+		try {
+			if (CONFIG.exists()) {
+				FileInputStream in = new FileInputStream(CONFIG);
+				config.load(in);
+				in.close();
+			}
+		} catch (IOException e) {
+			// ignore
+		}
+	}
+
+	private void saveConfig() {
+		try {
+			FileOutputStream out = new FileOutputStream(CONFIG);
+			config.store(out, "PES Editor 2013 AIo");
+			out.close();
+		} catch (IOException e) {
+			// ignore
+		}
+	}
+
+	public static void main(final String[] args) {
+		SwingUtilities.invokeLater(new Runnable() {
+			public void run() {
+				try {
+					UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+				} catch (Exception e) {
+					// default look
+				}
+				final Editor ed = new Editor();
+				ed.setVisible(true);
+				if (args.length > 0) ed.open(new File(args[0]));
+				else SwingUtilities.invokeLater(new Runnable() {
+					public void run() {
+						ed.openDialog();
+					}
+				});
+			}
+		});
+	}
+}

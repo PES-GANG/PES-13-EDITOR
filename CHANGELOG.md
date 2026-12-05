@@ -1,0 +1,97 @@
+# Changelog — PES Editor 2013 AIo
+
+## 0.0.13
+- **Cups tab**: dedicated tab for domestic cups, continental/international cups and club tournaments (Champions League,
+  Copa Libertadores, Europa League, Super Cup, Konami Cup, Club World Cup) with EDIT.bin name/Ball ID editing and
+  dt04.img logo PNG export/import/restore.
+
+## 0.0.12
+- **Inline league editing in Teams tab**: removed the separate `Leagues` tab. Clicking any league or continent header
+  row in the Teams list now opens its competition editor (name, Ball ID, dt04.img logo PNG, and EDIT.bin league team
+  structure) directly on the right side of the Teams tab.
+- Renamed **File > Open EDIT.bin...** to **File > Open...**.
+
+## 0.0.11
+- **Teams tab — Emblem box**: removed the empty checkered placeholder box shown beside national team flags (national
+  teams without an edited emblem now show their flag directly in the main 128x128 box) and shortened the status line.
+- **Tools menu cleanup**: removed `Game folder` (now configured in the unified `File > Open` / startup dialog) and
+  `Textures in .img files` (emblems, flags and league logos are edited directly in the Teams and Leagues tabs).
+- Added explanatory hover tooltips to **Tools > Decrypt a save file...** and **Encrypt a save file...**.
+
+## 0.0.10
+- **Unified Open dialog** (shown automatically at startup and on File > Open): lets you pick both the `EDIT.bin`
+  file and the PES 2013 game folder in one place (remembers the last paths used), so emblems, league logos, league
+  tables and kitserver GDB are ready immediately when opening.
+
+## 0.0.9
+- **Leagues tab**: edit competitions, league structure and competition logos:
+  - **Competition names & Ball ID** in `EDIT.bin` (23 leagues and cups at offset 5,331,394; saved with File > Save, with Reset name).
+  - **Competition logos (PNG)** for all 29 leagues and cups (`dt04.img` entries 45..73): preview, Export PNG, Import PNG via kitserver `afs2fs` (with backup), and Restore original.
+  - **League structure** in `EDIT.bin` (offset 5,336,492): reorder clubs within any league (Move up / Move down) and swap teams between leagues.
+
+## 0.0.8
+- **Original (OG) game emblems and flags**: loaded from `dt04.img` entry 77 (404 club/classic emblems and 81 national
+  flags; all 248 clubs and 82 national teams of the OG `EDIT.bin` now display and export their real game emblem/flag,
+  and can also be replaced via afs2fs into `dt04.img` entry 77). Patched games still prioritize `dt0f.img` entry 2739.
+- Fixed `TexContainer` parsing containers with empty slots (`offset=0, size=0`, like `dt04.img` entry 77), so both the
+  Teams tab and the Texture browser can open them cleanly.
+- `Afs.repackLike` preserves stored WESYS headers whose second size field is `0`.
+- Changing Tools > Game folder now refreshes the Teams tab immediately so emblems appear without reopening `EDIT.bin`.
+
+## 0.0.7
+- **Edited emblems inside the EDIT.bin**, the way option files license teams (works with the original game):
+  50 slots of 128x128, the team points to one with its name record (u16 at 1446 = 0x8000 | slot).
+  Teams tab: the emblem the game shows (edited emblem first), Import PNG (scaled to 128x128, saved with File > Save),
+  Export PNG, "Use game emblem". Exported teams carry their emblem.
+- Teams tab grouped with the game's own league table (dt04.img entry 34) when the game folder is known.
+
+## 0.0.6
+- **Team emblems** in the Teams tab: the emblem of each team (and the flag of national teams), with Export PNG /
+  Import PNG / Flag PNG. They come from entry 2739 of dt0f.img (items "emblem_8080_<team id>_r"), as the PesJP patch
+  installs them; a team without emblem gets a new item. Written at once through afs2fs into the file the game uses,
+  with a backup in <kitserver>\editor-backups (never inside the afs2fs img folders).
+- Patches with their kitserver in a "Server" folder (PesJP) are supported: afs2fs roots come from Server\config.txt.
+- afs2fs file names are read like kitserver does ("..._2739 - copia.bin" is entry 2739 too).
+- Texture browser: items compressed one by one (emblem packs) are read and written; containers keep their packing.
+
+## 0.0.5
+- **Textures in .img files** (Tools menu, Ctrl+T): every texture of any game .img as thumbnails with its internal
+  name; export to PNG (256-colour textures keep their exact palette), import PNG (scaled to the original size,
+  quantized to 256 colours when needed; DDS slots get a 32-bit DDS with mipmaps), export all / import a folder,
+  restore the original. Imports go through kitserver's afs2fs: the .img files are never changed.
+- Reads WE00 textures in 8, 24 and 32 bits and DDS (DXT1/3/5, 32-bit): all 6,296 textures of six game .img files.
+- Tools > Game folder works without a kitserver GDB (only the img folder is needed for textures).
+
+## 0.0.4
+- Tested with the modded game (PesJP patch, 474 teams) and its second EDIT.bin: both open and save byte-identical.
+- Squad and tactics: the 4 copies of the formation are no longer always written together (patches keep different
+  formations in them). The window edits one copy (copy 1 = in use) and has "Copy to the other 3".
+- Role codes used by patches (2, 11, 18, ...) are kept when dragging players.
+- League groups: a `leagues.txt` next to the EDIT.bin (one per patch) is used first; Tools > Edit league groups makes
+  it from the groups in use, with the names the teams have in that file. `leagues/PesJP.txt` for the PesJP patch.
+
+## 0.0.3
+- Teams tab ordered by region and league, with a title row per group (`leagues.txt`, built in; Tools > Edit league groups
+  makes an editable copy next to the jar). Double-click a team for its squad and tactics; right click for more.
+- **Squad and tactics** window: formation on a pitch (drag players), position of each player, run arrows, emphasis,
+  marking, set-piece takers and captain, the 7 team-strategy sliders, swap starter/substitute, copy the formation of another team.
+- **Export / import team** (`.pes13team`) and **player** (`.pes13player`), with GDB faces/hair and kits when the game folder is set.
+  Ids are kept; no other team is changed by an import.
+- **Release player**: out of all his teams, the best substitute takes a starter's place.
+- **Kitserver 13 GDB** (Tools > Game folder): face/hair of a player in `faces\map.txt` (suggests BINs by name, imports outside BINs),
+  kits of a team in `uni\map.txt` (kit.png preview, editable config.txt, import, disable/enable). Backups before writing.
+- Tested with the original (OG) game's EDIT.bin: unchanged save is byte-identical.
+
+## 0.0.2
+- Player window, Appearance: new "Cap (goalkeeper)" box (byte 217 bit 6, found by putting a cap on Szczesny in the game).
+- Tested with the EDIT.bin made by the game itself (save folder): opens, 341 teams, saves byte-identical.
+
+## 0.0.1
+- First version. Opens the PES 2013 PC `EDIT.bin` (encrypted or decrypted), saves it encrypted again
+  (byte-identical when nothing changed) with a `.bak-<date>` backup of the old file.
+- Teams tab: team list with search; name (all Latin languages at once, or per language), short name;
+  supporter, shirt and shorts colours of the 3 kits; squad with shirt numbers and squad order.
+- Transfers tab: two lists (a team, the free agents or all players), move, swap and release players.
+- Player window: names (incl. Japanese), nationality, age, height, weight, foot, side, positions,
+  the 26 abilities, form, weak foot, injury, P/S/H cards, face/hair/boots ids, body sizes, accessories.
+- Tools: export players to CSV; decrypt / encrypt any PES 2013 save file.
