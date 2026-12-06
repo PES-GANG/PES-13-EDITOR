@@ -1,5 +1,15 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.14
+- **Create EDIT.bin** (File menu, and a button in the Open dialog; also offered when the path has no EDIT.bin):
+  - *From a copy*: any PES 2013 PC EDIT.bin (another PC, USB, patch; encrypted or decrypted) is checked and written,
+    encrypted, to `Documents\KONAMI\Pro Evolution Soccer 2013\save\EDIT.bin` (folder made if missing, `.bak` if one exists).
+    PES 2013 saves are not tied to the PC, so a copy from another PC works.
+  - *Let the game create it*: starts `pes2013.exe` (when the game folder is set), shows the steps (Extras > Edit, save
+    edit data) and waits for the new file.
+  - The editor cannot build EDIT.bin from nothing: the game makes it from its internal database, which was not found
+    in plain form in the OG `img\*.img` files (dt04 #23 only has stadium/city names).
+
 ## 0.0.13
 - **Cups tab**: dedicated tab for domestic cups, continental/international cups and club tournaments (Champions League,
   Copa Libertadores, Europa League, Super Cup, Konami Cup, Club World Cup) with EDIT.bin name/Ball ID editing and

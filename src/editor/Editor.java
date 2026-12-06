@@ -96,6 +96,13 @@ public class Editor extends JFrame {
 				openDialog();
 			}
 		}));
+		fm.add(item("Create EDIT.bin...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (!confirmLoseChanges()) return;
+				File f = EditCreator.run(Editor.this, gameFolderOrNull());
+				if (f != null) open(f);
+			}
+		}));
 		fm.add(item("Save", KeyEvent.VK_S, new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				save(file == null ? null : file.file);
@@ -168,6 +175,11 @@ public class Editor extends JFrame {
 		return i;
 	}
 
+	private File gameFolderOrNull() {
+		String g = config.getProperty("gameFolder", "");
+		return g.isEmpty() ? null : new File(g);
+	}
+
 	private JFileChooser chooser() {
 		String last = config.getProperty("lastFolder");
 		File dir = last != null ? new File(last) : new File(System.getProperty("user.home"),
@@ -229,15 +241,26 @@ public class Editor extends JFrame {
 		JLabel hint = new JLabel("<html><i>Game folder (optional) is used to read emblems, league logos, league tables, and kitserver GDB.</i></html>");
 		p.add(hint, c);
 
-		Object[] opts = { "Open", "Cancel" };
+		Object[] opts = { "Open", "Create EDIT.bin...", "Cancel" };
 		while (true) {
-			int r = JOptionPane.showOptionDialog(this, p, "Open PES 2013", JOptionPane.OK_CANCEL_OPTION,
+			int r = JOptionPane.showOptionDialog(this, p, "Open PES 2013", JOptionPane.DEFAULT_OPTION,
 					JOptionPane.PLAIN_MESSAGE, null, opts, opts[0]);
+			if (r == 1) {
+				String g = gameField.getText().trim();
+				File created = EditCreator.run(this, g.isEmpty() ? gameFolderOrNull() : new File(g));
+				if (created != null) editField.setText(created.getPath());
+				continue;
+			}
 			if (r != 0) return;
 			File ef = new File(editField.getText().trim());
 			if (!ef.isFile()) {
-				JOptionPane.showMessageDialog(this, "Please choose an existing EDIT.bin file.", "Open PES 2013",
-						JOptionPane.WARNING_MESSAGE);
+				int c2 = JOptionPane.showConfirmDialog(this, "There is no EDIT.bin at that path.\nCreate one now?",
+						"Open PES 2013", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+				if (c2 == JOptionPane.YES_OPTION) {
+					String g = gameField.getText().trim();
+					File created = EditCreator.run(this, g.isEmpty() ? gameFolderOrNull() : new File(g));
+					if (created != null) editField.setText(created.getPath());
+				}
 				continue;
 			}
 			String gs = gameField.getText().trim();
