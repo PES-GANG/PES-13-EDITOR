@@ -57,10 +57,59 @@ public class Afs {
 		return b;
 	}
 
+	/** Bytes available in-place for entry before the next non-empty entry (or EOF if last entry). */
+	public long availableInPlace(int entry) {
+		if (entry < 0 || entry >= offset.length) return 0;
+		long curOff = offset[entry] & 0xFFFFFFFFL;
+		if (curOff == 0) return 0;
+		long nextOff = file.length();
+		for (int i = 0; i < offset.length; i++) {
+			if (i == entry || size[i] == 0) continue;
+			long o = offset[i] & 0xFFFFFFFFL;
+			if (o > curOff && o < nextOff) nextOff = o;
+		}
+		return Math.max(0L, nextOff - curOff);
+	}
+
+	/** WESYS-compressed copy using 00 00 01 WESYS header (for sub-items inside emblem packs #77 / #2739). */
+	public static byte[] packSubItem(byte[] data) {
+		byte[] p = packNoPad(data);
+		p[1] = 0;
+		return p;
+	}
+
+	private static byte[] packNoPad(byte[] data) {
+		Deflater d = new Deflater(9);
+		d.setInput(data);
+		d.finish();
+		ByteArrayOutputStream bo = new ByteArrayOutputStream(data.length / 2 + 64);
+		byte[] buf = new byte[65536];
+		while (!d.finished()) {
+			int n = d.deflate(buf);
+			bo.write(buf, 0, n);
+		}
+		d.end();
+		byte[] z = bo.toByteArray();
+		byte[] o = new byte[16 + z.length];
+		o[0] = 0;
+		o[1] = 1;
+		o[2] = 1;
+		o[3] = 'W';
+		o[4] = 'E';
+		o[5] = 'S';
+		o[6] = 'Y';
+		o[7] = 'S';
+		put32(o, 8, z.length);
+		put32(o, 12, data.length);
+		System.arraycopy(z, 0, o, 16, z.length);
+		return o;
+	}
+
 	/**
 	 * Replaces an entry directly inside the .img (AFS sectors aligned to 2048 bytes).
 	 * Saves a backup of the original table row (offset, size) + bytes once into backupDir/<entry>.bin.
-	 * Writes in-place if it fits before the next entry, otherwise appends at the end of the file.
+	 * Writes in-place if it fits before the next entry; refuses to grow dt0f.img past its original size
+	 * (PES 2013 1.04 rejects dt0f.img if appended past EOF).
 	 */
 	public void writeEntry(int entry, byte[] payload, File backupDir) throws IOException {
 		if (entry < 0 || entry >= offset.length) throw new IOException("Entry " + entry + " out of range in " + file.getName());
@@ -93,6 +142,10 @@ public class Afs {
 			if (curOff > 0 && payload.length <= avail) {
 				targetOff = curOff;
 			} else {
+				if (file.getName().equalsIgnoreCase("dt0f.img")) {
+					throw new IOException("Entry #" + entry + " (" + payload.length + " B) exceeds its in-place slot ("
+							+ avail + " B) in dt0f.img; growing dt0f.img causes PES 2013 to reject the Data Pack.");
+				}
 				targetOff = ((fileLen + 2047L) / 2048L) * 2048L;
 			}
 			r.seek(targetOff);

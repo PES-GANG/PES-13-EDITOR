@@ -134,17 +134,61 @@ public class EmblemPack {
 		return save();
 	}
 
-	/** Same as setEmblem, but writes directly into the source .img with a backup in editor-img-backups. */
+	/**
+	 * Same as setEmblem, but writes directly into the source .img (compacting with 4-byte alignment + zlib-9
+	 * when needed so dt0f.img never grows past its original size) and also mirrors into dt04.img #77 when
+	 * dt0f.img #2739 is active and dt04.img #77 also carries that team's emblem.
+	 */
 	public File setEmblemDirect(int teamId, BufferedImage im) throws IOException {
 		putEmblemInPack(teamId, im);
-		byte[] out = Afs.repackLike(raw, pack.data);
 		File imgFile = (source != null && source.isFile() && source.getName().equalsIgnoreCase(img))
 				? source : new File(new File(afs2fs.game, "img"), img);
 		Afs afs = new Afs(imgFile);
+		long avail = afs.availableInPlace(entry);
+		byte[] out = Afs.repackLike(raw, pack.data);
+		if (avail > 0 && out.length > avail) {
+			pack.compact(false);
+			out = Afs.repackLike(raw, pack.data);
+		}
+		if (avail > 0 && out.length > avail) {
+			pack.compact(true);
+			out = Afs.repackLike(raw, pack.data);
+		}
 		File bak = new File(new File(afs2fs.game, "editor-img-backups"), img);
 		afs.writeEntry(entry, out, bak);
 		raw = out;
 		source = imgFile;
+
+		// If active pack is dt0f.img #2739, also mirror into img\dt04.img #77 when that emblem exists there
+		if ("dt0f.img".equalsIgnoreCase(img)) {
+			File dt04File = new File(new File(afs2fs.game, "img"), "dt04.img");
+			if (dt04File.isFile()) {
+				try {
+					Afs a04 = new Afs(dt04File);
+					if (a04.count() > 77 && a04.size[77] > 0) {
+						byte[] r04 = a04.raw(77);
+						TexContainer c04 = TexContainer.parse(Afs.unpack(r04));
+						if (c04 != null) {
+							int k04 = c04.find(emblemName(teamId, "r"));
+							if (k04 < 0) k04 = c04.find(emblemName(teamId, "f"));
+							if (k04 >= 0) {
+								c04.setTexture(k04, WeImage.encodeLike(c04.texture(k04), im));
+								byte[] out04 = Afs.repackLike(r04, c04.data);
+								long av04 = a04.availableInPlace(77);
+								if (av04 > 0 && out04.length > av04) {
+									c04.compact(true);
+									out04 = Afs.repackLike(r04, c04.data);
+								}
+								File bak04 = new File(new File(afs2fs.game, "editor-img-backups"), "dt04.img");
+								a04.writeEntry(77, out04, bak04);
+							}
+						}
+					}
+				} catch (Exception ex) {
+					// non-fatal mirror fallback
+				}
+			}
+		}
 		return imgFile;
 	}
 

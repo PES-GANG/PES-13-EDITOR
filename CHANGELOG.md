@@ -1,5 +1,14 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.34
+- **Fixed direct `dt0f.img` emblem writing (`#2739`) rejecting Data Pack 6.0**:
+  - Growing `dt0f.img` past its original `168,570,880` bytes causes `pes2013.exe` 1.04 to reject the entire Data Pack
+    and fall back to base `dt04.img` (reverting team names and emblems).
+  - `TexContainer.compact()` now rebuilds emblem packs using Konami's compact 4-byte alignment + zlib level-9 on
+    sub-items (~22 KB saved in `dt0f.img #2739`), so `#2739` always fits **in-place** inside its `1,501,184`-byte slot
+    and `dt0f.img` keeps its exact file size. `Afs.writeEntry` also refuses to grow `dt0f.img` past EOF.
+  - `EmblemPack.setEmblemDirect` also mirrors the emblem into `img\dt04.img #77` when `dt0f.img #2739` is active.
+
 ## 0.0.33
 - **`Afs2fs` now checks whether Kitserver is actually attached to `pes2013.exe`**: if `kitserver\config.txt` exists
   on disk but Kitserver is not attached (e.g. after updating `pes2013.exe` to 1.04), the editor no longer reads or
