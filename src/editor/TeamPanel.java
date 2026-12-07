@@ -553,7 +553,7 @@ public class TeamPanel extends JPanel {
 		java.io.File f = chooseFile(TeamIO.TEAM_EXT, true, current.getName());
 		if (f == null) return;
 		try {
-			TeamIO.exportTeam(current, ed().gdb(false), f);
+			TeamIO.exportTeam(current, ed().gameFolder(false), ed().gdb(false), ed().emblems(), f);
 		} catch (java.io.IOException ex) {
 			JOptionPane.showMessageDialog(owner, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
 		}
@@ -563,14 +563,21 @@ public class TeamPanel extends JPanel {
 		if (current == null) return;
 		java.io.File f = chooseFile(TeamIO.TEAM_EXT, false, "");
 		if (f == null) return;
-		javax.swing.JCheckBox n = new javax.swing.JCheckBox("Names and short name", true),
-				k = new javax.swing.JCheckBox("Kit colours (and GDB kits)", true),
+		javax.swing.JCheckBox n = new javax.swing.JCheckBox("Names, short name and supporter colours", true),
+				em = new javax.swing.JCheckBox("Emblem / logo (emblem.png or emblem.bin)", true),
+				k = new javax.swing.JCheckBox("Kit colours and kit textures (kits/*.png, dt0c.img, GDB)", true),
 				t = new javax.swing.JCheckBox("Formation and tactics", true);
+		java.io.File game = ed().gameFolder(false);
+		boolean hasKs = game != null && new Afs2fs(game).available();
+		javax.swing.JCheckBox direct = new javax.swing.JCheckBox(
+				"Allow direct .img write for kit/emblem PNGs if Kitserver is not installed (with automatic backup)", !hasKs);
 		Object[] msg = { "Import " + f.getName() + " over " + current.getName() + "?",
-				"The squad is replaced. Players of this team who also play for another team are not overwritten.", n, k, t };
+				"The squad is replaced. Players of this team who also play for another team are not overwritten.",
+				n, em, k, t, hasKs ? "Kitserver (afs2fs) detected: kit/emblem textures will be written via afs2fs." : direct };
 		if (JOptionPane.showConfirmDialog(owner, msg, "Import team", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
 		try {
-			JOptionPane.showMessageDialog(owner, TeamIO.importTeam(f, current, ed().gdb(false), n.isSelected(), k.isSelected(), t.isSelected()));
+			JOptionPane.showMessageDialog(owner, TeamIO.importTeam(f, current, game, ed().gdb(false), ed().emblems(),
+					n.isSelected(), em.isSelected(), k.isSelected(), t.isSelected(), !hasKs && direct.isSelected()));
 		} catch (java.io.IOException ex) {
 			JOptionPane.showMessageDialog(owner, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
 		}

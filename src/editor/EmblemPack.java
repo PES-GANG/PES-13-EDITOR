@@ -124,6 +124,24 @@ public class EmblemPack {
 	 * the pack's usual emblems for a team that has none) and writes the pack through afs2fs.
 	 */
 	public File setEmblem(int teamId, BufferedImage im) throws IOException {
+		putEmblemInPack(teamId, im);
+		return save();
+	}
+
+	/** Same as setEmblem, but writes directly into img\<imgName> with a backup in editor-img-backups. */
+	public File setEmblemDirect(int teamId, BufferedImage im) throws IOException {
+		putEmblemInPack(teamId, im);
+		byte[] out = Afs.repackLike(raw, pack.data);
+		File imgFile = new File(new File(afs2fs.game, "img"), img);
+		Afs afs = new Afs(imgFile);
+		File bak = new File(new File(afs2fs.game, "editor-img-backups"), img);
+		afs.writeEntry(entry, out, bak);
+		raw = out;
+		source = imgFile;
+		return imgFile;
+	}
+
+	private void putEmblemInPack(int teamId, BufferedImage im) throws IOException {
 		int k = emblemItem(teamId);
 		if (k >= 0) {
 			pack.setTexture(k, WeImage.encodeLike(pack.texture(k), im));
@@ -134,7 +152,6 @@ public class EmblemPack {
 			byte[] we = WeImage.encodeLike(pack.texture(t), im);
 			pack.add(emblemName(teamId, "r"), Afs.repackLike(like, we));
 		}
-		return save();
 	}
 
 	public File setTexture(int item, BufferedImage im) throws IOException {

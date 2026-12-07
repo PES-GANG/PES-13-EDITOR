@@ -1,5 +1,7 @@
 package editor;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -18,6 +20,8 @@ import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+
+import javax.imageio.ImageIO;
 
 /**
  * Export / import of a team (.pes13team) or a player (.pes13player): zip files with the raw EDIT.bin
@@ -92,9 +96,14 @@ public class TeamIO {
 
 	// ---------------------------------------------------------------- teams
 	public static void exportTeam(Team t, Gdb gdb, File dest) throws IOException {
+		exportTeam(t, null, gdb, null, dest);
+	}
+
+	public static void exportTeam(Team t, File game, Gdb gdb, EmblemPack ep, File dest) throws IOException {
 		EditFile f = t.file;
 		Map<String, byte[]> e = new LinkedHashMap<String, byte[]>();
-		StringBuilder info = new StringBuilder("PES Editor 2013 AIo team\nname=" + t.getName() + "\nid=" + t.id + "\n");
+		StringBuilder info = new StringBuilder("format=pes13team\nversion=2\nname=" + t.getName() + "\nshort=" + t.getShortName()
+				+ "\nid=" + t.id + "\nlibertadores=" + t.isLibertadores() + "\nkitBase=" + t.getKitTextureBase() + "\n");
 		if (t.nameAdr >= 0) e.put("names.bin", slice(t.nameBuf(), t.nameAdr, EditFile.TEAM_NAMES_SIZE));
 		e.put("squad.bin", slice(t.squadBuf(), t.squadAdr, EditFile.SQUAD_SIZE));
 		if (t.kitAdr >= 0) e.put("kits.bin", slice(t.kitBuf(), t.kitAdr, EditFile.KIT_SIZE));
@@ -109,15 +118,54 @@ public class TeamIO {
 			addFace(e, "players/" + i + "/", p.getId(), gdb);
 			info.append("player").append(i).append('=').append(p.getName()).append('\n');
 		}
+		// Emblem: export both emblem.bin (if EDIT.bin edited emblem) and universal emblem.png
 		EditEmblems ee = new EditEmblems(f);
 		int slot = ee.slotOf(t);
-		if (slot >= 0) e.put("emblem.bin", slice(f.data, EditEmblems.adr(slot), EditEmblems.BYTES));
+		if (slot >= 0) {
+			e.put("emblem.bin", slice(f.data, EditEmblems.adr(slot), EditEmblems.BYTES));
+			e.put("emblem.png", toPng(ee.image(slot)));
+		} else if (ep != null) {
+			int k = ep.emblemItem(ee.gameEmblemOf(t));
+			if (k >= 0) {
+				BufferedImage im = ep.image(k);
+				if (im != null) e.put("emblem.png", toPng(im));
+			}
+		}
+		// Game kit textures from dt0c.img (kits/gk.png, kits/home.png, kits/away.png)
+		if (game != null && t.hasKits()) {
+			GameKits gk = new GameKits(game);
+			int base = gk.baseOf(t);
+			if (GameKits.hasKit(base)) {
+				String[] names = { "kits/home.png", "kits/away.png", "kits/gk.png" };
+				int[] kinds = { GameKits.HOME, GameKits.AWAY, GameKits.GK };
+				for (int k = 0; k < kinds.length; k++) {
+					try {
+						BufferedImage im = gk.exportImage(base, kinds[k]);
+						if (im != null) e.put(names[k], toPng(im));
+					} catch (IOException ex) {
+						// skip missing texture
+					}
+				}
+			}
+		}
+		// GDB kits (uni/)
 		if (gdb != null) {
 			File kd = gdb.kitDir(t.id);
 			if (kd != null && kd.isDirectory()) addDir(e, "uni/", kd);
 		}
 		e.put("info.txt", info.toString().getBytes(StandardCharsets.UTF_8));
 		writeZip(dest, e);
+	}
+
+	private static byte[] toPng(BufferedImage im) throws IOException {
+		ByteArrayOutputStream bo = new ByteArrayOutputStream();
+		ImageIO.write(im, "png", bo);
+		return bo.toByteArray();
+	}
+
+	private static BufferedImage fromPng(byte[] b) throws IOException {
+		if (b == null) return null;
+		return ImageIO.read(new ByteArrayInputStream(b));
 	}
 
 	/** Teams other than t that the player is in. */
@@ -128,12 +176,19 @@ public class TeamIO {
 		return false;
 	}
 
+	public static String importTeam(File src, Team t, Gdb gdb, boolean names, boolean kits, boolean tactics) throws IOException {
+		return importTeam(src, t, null, gdb, null, names, names, kits, tactics, false);
+	}
+
 	/**
 	 * Imports a team over t. Each imported player goes into the record of the player that is in the same
 	 * squad slot of t; when that slot is empty, or its player also plays for another team, a free agent's
 	 * record is used instead (the lowest-rated free agents first), so no other team changes.
+	 * Supports names + supporter colours (names.bin), emblem/logo (emblem.png or emblem.bin),
+	 * kit colours (kits.bin), game kit textures (kits/gk.png, home.png, away.png), GDB kits (uni/), and tactics.
 	 */
-	public static String importTeam(File src, Team t, Gdb gdb, boolean names, boolean kits, boolean tactics) throws IOException {
+	public static String importTeam(File src, Team t, File game, Gdb gdb, EmblemPack ep, boolean names,
+			boolean emblem, boolean kits, boolean tactics, boolean directImgAllowed) throws IOException {
 		EditFile f = t.file;
 		Map<String, byte[]> e = readZip(src);
 		byte[] squad = e.get("squad.bin");
@@ -192,19 +247,84 @@ public class TeamIO {
 			copyExcept(e.get("names.bin"), t.nameBuf(), t.nameAdr, new int[][] { { 1444, 4 }, { 1456, 4 } });
 			t.markNameModified();
 		}
-		byte[] emb = e.get("emblem.bin");
-		if (names && !t.isLibertadores() && t.nameAdr >= 0 && emb != null && emb.length == EditEmblems.BYTES) {
-			EditEmblems ee = new EditEmblems(f);
-			int s = ee.slotOf(t);
-			if (s < 0 || ee.users(s).size() > 1) s = ee.freeSlot();
-			if (s >= 0) {
-				System.arraycopy(emb, 0, f.data, EditEmblems.adr(s), emb.length);
-				ee.setRef(t, EditEmblems.FLAG | s);
+		StringBuilder notes = new StringBuilder();
+		if (emblem) {
+			byte[] embBin = e.get("emblem.bin");
+			byte[] embPng = e.get("emblem.png");
+			BufferedImage im = fromPng(embPng);
+			if (t.isLibertadores()) {
+				if (im != null && ep != null) {
+					int targetId = new EditEmblems(f).gameEmblemOf(t);
+					if (targetId < 0) targetId = t.id;
+					if (ep.afs2fs.available()) {
+						File out = ep.setEmblem(targetId, im);
+						notes.append("\nEmblem written via afs2fs: ").append(out.getName());
+					} else if (directImgAllowed) {
+						ep.setEmblemDirect(targetId, im);
+						notes.append("\nEmblem written directly to ").append(ep.img).append(" (backup saved).");
+					} else {
+						notes.append("\nEmblem skipped (needs Kitserver afs2fs or direct .img permission).");
+					}
+				}
+			} else if (t.nameAdr >= 0) {
+				EditEmblems ee = new EditEmblems(f);
+				if (embBin != null && embBin.length == EditEmblems.BYTES) {
+					int s = ee.slotOf(t);
+					if (s < 0 || ee.users(s).size() > 1) s = ee.freeSlot();
+					if (s >= 0) {
+						System.arraycopy(embBin, 0, f.data, EditEmblems.adr(s), embBin.length);
+						ee.setRef(t, EditEmblems.FLAG | s);
+						notes.append("\nEmblem imported into EDIT.bin slot ").append(s).append('.');
+					}
+				} else if (im != null) {
+					int s = ee.importFor(t, im);
+					if (s >= 0) {
+						notes.append("\nEmblem imported into EDIT.bin slot ").append(s).append('.');
+					} else if (ep != null && ep.afs2fs.available()) {
+						File out = ep.setEmblem(t.id, im);
+						notes.append("\nEDIT.bin emblem slots full; written via afs2fs: ").append(out.getName());
+					} else if (ep != null && directImgAllowed) {
+						ep.setEmblemDirect(t.id, im);
+						notes.append("\nEDIT.bin emblem slots full; written directly to ").append(ep.img).append('.');
+					}
+				}
 			}
 		}
 		if (kits && t.kitAdr >= 0 && e.get("kits.bin") != null) {
 			copyExcept(e.get("kits.bin"), t.kitBuf(), t.kitAdr, new int[][] { { 0, 4 } });
 			t.markKitModified();
+		}
+		if (kits && game != null && t.hasKits()) {
+			String[] kNames = { "kits/home.png", "kits/away.png", "kits/gk.png" };
+			int[] kKinds = { GameKits.HOME, GameKits.AWAY, GameKits.GK };
+			boolean anyKitPng = false;
+			for (String kn : kNames) if (e.containsKey(kn)) anyKitPng = true;
+			if (anyKitPng) {
+				GameKits gk = new GameKits(game);
+				int base = gk.baseOf(t);
+				if (GameKits.hasKit(base)) {
+					int done = 0;
+					for (int k = 0; k < kKinds.length; k++) {
+						BufferedImage im = fromPng(e.get(kNames[k]));
+						if (im == null) continue;
+						if (gk.canWrite()) {
+							gk.set(base, kKinds[k], im);
+							done++;
+						} else if (directImgAllowed) {
+							gk.setDirect(base, kKinds[k], im);
+							done++;
+						}
+					}
+					if (done > 0) {
+						notes.append("\n").append(done).append(" game kit texture(s) imported (")
+								.append(gk.canWrite() ? "afs2fs" : "direct dt0c.img with backup").append(").");
+					} else {
+						notes.append("\nGame kit PNGs skipped (needs Kitserver afs2fs or direct .img permission).");
+					}
+				} else {
+					notes.append("\nGame kit PNGs skipped (target team has no licensed dt0c.img kit slot).");
+				}
+			}
 		}
 		if (tactics && t.tacticsAdr >= 0) {
 			byte[] tac2756 = e.get("tactics.bin");
@@ -243,7 +363,7 @@ public class TeamIO {
 			}
 		}
 		return slots.size() + " players imported into " + t.getName()
-				+ (fromFree > 0 ? " (" + fromFree + " of them in free agents' records)" : "") + "." + kitNote;
+				+ (fromFree > 0 ? " (" + fromFree + " of them in free agents' records)" : "") + "." + notes.toString() + kitNote;
 	}
 
 	private static void importTactics2756IntoCompact(byte[] src, Tactics dst) {

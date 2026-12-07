@@ -1,5 +1,16 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.24
+- **Full `.pes13team` v2 standard (kits, colours, emblem/logo, squad, tactics)**:
+  - **Export team** now includes `emblem.png` (from EDIT.bin edited emblem or game emblem pack `dt04.img #77` /
+    `dt0f.img #2739`) and `kits/home.png`, `kits/away.png`, `kits/gk.png` (from `dt0c.img` for every licensed team,
+    including all 38 Copa Libertadores teams), in addition to `names.bin` (names + supporter colours), `kits.bin`
+    (kit colours + layout), `squad.bin`, `tactics.bin` / `tactics132.bin`, `emblem.bin`, `uni/` (GDB) and `players/`.
+  - **Import team** now has a dedicated **Emblem / logo** checkbox and imports `emblem.png` / `emblem.bin`,
+    `kits/home.png`, `kits/away.png`, `kits/gk.png` (via Kitserver `afs2fs`, or directly into `dt0c.img` / `dt04.img`
+    with automatic backups when Kitserver is not installed), kit colours, supporter colours, GDB kits, squad and
+    tactics — for both EDIT.bin teams and Copa Libertadores teams.
+
 ## 0.0.23
 - **Two save options for Copa Libertadores teams (dt04.img)**: when saving Copa Libertadores changes (`File > Save`
   or `Tools > Copa Libertadores teams`), the editor now informs the user of both options and lets them choose:

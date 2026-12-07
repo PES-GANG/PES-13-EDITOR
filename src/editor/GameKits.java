@@ -120,6 +120,23 @@ public class GameKits {
 		if (!hasKit(base)) throw new IOException("This team has no game kit in " + IMG + ".");
 		if (!canWrite()) throw new IOException("The game folder has no kitserver/afs2fs to write kits to.");
 		int entry = entryOf(base, kind);
+		byte[] out = encodeKitEntry(entry, kind, im);
+		return afs2fs.write(IMG, entry, "kits", out);
+	}
+
+	/** Replaces one kit directly inside img\dt0c.img (with backup in editor-img-backups\dt0c.img\). */
+	public File setDirect(int base, int kind, BufferedImage im) throws IOException {
+		if (!hasKit(base)) throw new IOException("This team has no game kit in " + IMG + ".");
+		int entry = entryOf(base, kind);
+		byte[] out = encodeKitEntry(entry, kind, im);
+		File imgFile = new File(new File(game, "img"), IMG);
+		if (img == null) img = new Afs(imgFile);
+		File bak = new File(new File(game, "editor-img-backups"), IMG);
+		img.writeEntry(entry, out, bak);
+		return imgFile;
+	}
+
+	private byte[] encodeKitEntry(int entry, int kind, BufferedImage im) throws IOException {
 		byte[] r = raw(entry);
 		TexContainer c = container(r);
 		if (kind == GK) {
@@ -128,7 +145,7 @@ public class GameKits {
 			int k = textureOf(kind);
 			c.setTexture(k, WeImage.encodeLike(c.texture(k), im));
 		}
-		return afs2fs.write(IMG, entry, "kits", Afs.repackLike(r, c.data));
+		return Afs.repackLike(r, c.data);
 	}
 
 	/** Puts back the game's kit (takes away the editor's afs2fs file, or restores the patch's one). */
