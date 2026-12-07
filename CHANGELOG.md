@@ -1,5 +1,12 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.19
+- **Tools > Copa Libertadores teams (dt04.img)...**: the 38 licensed Libertadores teams (and Arsenal) are not in the
+  EDIT.bin; the game keeps them in `dt04.img` (list in entry 42, names in entry 39). The window lists them with their
+  real names (Boca Juniors, Universidad de Chile, Peñarol...), lets you edit name and short name, and saves through
+  afs2fs (`libertadores-names_39.bin`, with backup) with Restore. The EDIT.bin group *Other Latin American teams*
+  holds different, generic teams (TERZAMOC, CHEQUEBERO...). See docs/17 in the knowledge repo.
+
 ## 0.0.18
 Brings into this repo the work that was built in the knowledge repo (pes-2013-conocimietnos) as jars 0.0.14–0.0.17,
 on top of **Create EDIT.bin** (0.0.14 here):

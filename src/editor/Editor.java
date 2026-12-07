@@ -131,6 +131,11 @@ public class Editor extends JFrame {
 				editLeagues();
 			}
 		}));
+		tm.add(item("Copa Libertadores teams (dt04.img)...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				SpecialTeamsDialog.show(Editor.this);
+			}
+		}));
 		tm.add(item("Reload league groups", 0, new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				teamPanel.reloadLeagues();
