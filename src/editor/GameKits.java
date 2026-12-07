@@ -148,27 +148,51 @@ public class GameKits {
 		return afs2fs.write(imgName, entry, "kits", out);
 	}
 
-	/** Replaces one kit directly inside dt0c.img or dt0f.img (with backup in editor-img-backups). */
+	/**
+	 * Replaces one kit directly inside dt0c.img or dt0f.img (backup in editor-img-backups). The game finds
+	 * entries by adding up their 2048 B sectors, so the entry keeps its sector count and never moves; colours
+	 * are reduced when needed to fit.
+	 */
 	public File setDirect(int base, int kind, BufferedImage im) throws IOException {
 		if (!hasKitForBase(base)) throw new IOException("This team has no game kit.");
 		String imgName = imgOf(base);
 		int entry = entryOf(base, kind);
-		byte[] out = encodeKitEntry(imgName, entry, kind, im);
-		Afs targetAfs;
-		File targetFile;
-		if (DLC_IMG.equals(imgName)) {
-			if (dlcImg == null) dlcImg = new Afs(dlcFile);
-			targetAfs = dlcImg;
-			targetFile = dlcFile;
-		} else {
-			File imgFile = new File(new File(game, "img"), IMG);
-			if (img == null) img = new Afs(imgFile);
-			targetAfs = img;
-			targetFile = imgFile;
+		File target = imgFile(imgName);
+		Afs afs = new Afs(target);
+		if (entry >= afs.count() || afs.size[entry] <= 0) throw new IOException(imgName + " has no entry " + entry + ".");
+		byte[] r = afs.raw(entry);
+		for (int colours : new int[] { 256, 128, 64, 48, 32, 24, 16 }) {
+			TexContainer c = container(r);
+			for (int k = 0; k < c.count(); k++) {
+				boolean replaced = kind == GK || k == textureOf(kind);
+				byte[] we = replaced ? WeImage.encodeLike(c.texture(k), im) : c.texture(k);
+				if (colours < 256) we = WeImage.reduceColours(we, colours);
+				else if (!replaced) continue;
+				if (we == null) throw new IOException("The kit does not fit in " + imgName + " #" + entry + ".");
+				c.setTexture(k, we);
+			}
+			byte[] out = Afs.repackLike(r, c.data);
+			if (out.length <= r.length) out = java.util.Arrays.copyOf(out, r.length);
+			else if ((out.length + 2047) / 2048 != (r.length + 2047) / 2048 || out.length > afs.availableInPlace(entry)) continue;
+			afs.writeEntry(entry, out, new File(new File(game, "editor-img-backups"), imgName));
+			img = dlcImg = null; // re-read the tables
+			return target;
 		}
-		File bak = new File(new File(game, "editor-img-backups"), imgName);
-		targetAfs.writeEntry(entry, out, bak);
-		return targetFile;
+		throw new IOException("The kit does not fit in " + imgName + " #" + entry + ".");
+	}
+
+	/** Puts back the entry saved before the first direct write (both home and away share one). */
+	public boolean restoreDirect(int base, int kind) throws IOException {
+		String imgName = imgOf(base);
+		boolean done = new Afs(imgFile(imgName)).restoreEntry(entryOf(base, kind), new File(new File(game, "editor-img-backups"), imgName));
+		img = dlcImg = null;
+		return done;
+	}
+
+	private File imgFile(String imgName) throws IOException {
+		File f = DLC_IMG.equals(imgName) ? dlcFile : new File(new File(game, "img"), IMG);
+		if (f == null || !f.isFile()) throw new IOException("No " + imgName + " found.");
+		return f;
 	}
 
 	private byte[] encodeKitEntry(String imgName, int entry, int kind, BufferedImage im) throws IOException {

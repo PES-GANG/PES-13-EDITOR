@@ -1,5 +1,10 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.37
+- **Game kits without Kitserver**: *Kits > Import PNG* and team import write inside `dt0c.img` / `dt0f.img` keeping each
+  entry's 2048 B sector count (the old direct write could shrink or append an entry, which shifts the rest).
+  *Restore* also works without Kitserver. Method confirmed in game on Audax Italiano's three kits.
+
 ## 0.0.36
 Confirmed in game while replacing Juan Aurich (1.04 + DLC 6.0).
 - **Emblems no longer stop the game from starting**: the pack is never rebuilt. The new emblem is written inside the

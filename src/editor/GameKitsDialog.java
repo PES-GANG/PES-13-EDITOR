@@ -77,7 +77,7 @@ public class GameKitsDialog {
 		else if (!GameKits.hasKit(base)) state = "Texture base " + base + ": dt0c.img only has kits for bases 0-255; this team's kit is somewhere else (not found yet).";
 		else state = (base != editBase ? "EDIT.bin texture base " + editBase + " (256 or more): the game takes base " + base + " from its database (dt04.img entry 35). " : "Texture base " + base + ": ")
 				+ "dt0c.img entry " + GameKits.entryOf(base, GameKits.GK) + " (goalkeeper) and "
-				+ GameKits.entryOf(base, GameKits.HOME) + " (home, away)." + (gk.canWrite() ? "" : " Importing needs kitserver (afs2fs) in the game folder.");
+				+ GameKits.entryOf(base, GameKits.HOME) + " (home, away)." + (gk.canWrite() ? "" : " Kitserver is not attached: importing writes straight into the .img (with backup).");
 		JPanel p = new JPanel(new BorderLayout(6, 6));
 		p.add(note("<b>Game kits.</b> The kits the game itself has, stored as textures in <tt>img\\dt0c.img</tt>. The EDIT.bin says which "
 				+ "ones each team uses (its texture base). Import PNG never rewrites the .img: it writes an afs2fs file in the kitserver "
@@ -133,9 +133,12 @@ public class GameKitsDialog {
 				try {
 					BufferedImage src = javax.imageio.ImageIO.read(f);
 					if (src == null) throw new java.io.IOException("Not an image: " + f.getName());
-					File w = gk.set(base, kind, src);
+					boolean ks = gk.canWrite();
+					File w = ks ? gk.set(base, kind, src) : gk.setDirect(base, kind, src);
 					refresh.run();
-					JOptionPane.showMessageDialog(d, "Written to " + w.getPath() + "\n(the game reads it through afs2fs; a backup of a replaced file is in editor-backups).");
+					JOptionPane.showMessageDialog(d, "Written to " + w.getPath() + (ks
+							? "\n(the game reads it through afs2fs; a backup of a replaced file is in editor-backups)."
+							: "\n(written inside the .img; the original entry is in editor-img-backups)."));
 				} catch (Exception x) {
 					JOptionPane.showMessageDialog(d, x.getMessage(), "Import", JOptionPane.ERROR_MESSAGE);
 				}
@@ -146,7 +149,8 @@ public class GameKitsDialog {
 		rs.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				try {
-					gk.restore(base, kind);
+					if (gk.canWrite()) gk.restore(base, kind);
+					else gk.restoreDirect(base, kind);
 					refresh.run();
 				} catch (Exception x) {
 					JOptionPane.showMessageDialog(d, x.getMessage(), "Restore", JOptionPane.ERROR_MESSAGE);
@@ -155,8 +159,8 @@ public class GameKitsDialog {
 		});
 		boolean has = GameKits.hasKit(base);
 		ex.setEnabled(has);
-		im.setEnabled(has && gk.canWrite());
-		rs.setEnabled(has && gk.canWrite());
+		im.setEnabled(has);
+		rs.setEnabled(has);
 		b.add(ex);
 		b.add(im);
 		b.add(rs);
