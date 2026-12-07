@@ -136,6 +136,11 @@ public class Editor extends JFrame {
 				KitserverDialog.show(Editor.this);
 			}
 		}));
+		tm.add(item("PES 2013 Updater (Patch 1.04 + DLC 6.0)...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				UpdaterDialog.show(Editor.this);
+			}
+		}));
 		tm.add(item("Copa Libertadores teams (dt04.img)...", 0, new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				SpecialTeamsDialog.show(Editor.this);

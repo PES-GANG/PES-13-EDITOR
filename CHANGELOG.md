@@ -1,5 +1,14 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.27
+- **Tools > PES 2013 Updater (Patch 1.04 + DLC 6.0)...**: installs Patch 1.04 (`.exe`/`.dll`) first into the game
+  folder already configured in the editor, and then copies Data Pack 6.0 (`dt0f.img`) into
+  `C:\ProgramData\KONAMI\Pro Evolution Soccer 2013\download` (auto-detecting `Downloads\rld-pes13104` and
+  `Downloads\PES2013_pc_dlc6.0` when present, and remembering custom folders).
+- Automatic backups of overwritten files (`<game>\editor-backups\updater-104-<date>\` and `dt0f.img.bak-<date>`)
+  with a **Restore backup** button, progress bar on a background thread, and a reminder to re-attach Kitserver after
+  replacing `pes2013.exe`.
+
 ## 0.0.26
 - **`.pes13team` import replaces squad players in-place (no free agents required)**: importing a team now overwrites
   the target team's existing squad players directly in-place instead of looking for free agents. If the imported squad
