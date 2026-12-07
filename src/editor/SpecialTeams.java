@@ -241,13 +241,72 @@ public class SpecialTeams {
 		return written;
 	}
 
-	/** Restores all afs2fs overrides for the Libertadores entries (36, 38, 39, 40, 43). */
+	public File imgBackupDir() {
+		return new File(new File(game, "editor-img-backups"), IMG);
+	}
+
+	public boolean canWriteDirect() {
+		return new File(new File(game, "img"), IMG).isFile();
+	}
+
+	/** Saves only the modified Libertadores entries directly into img\dt04.img (with backups in editor-img-backups). */
+	public List<Integer> saveDirectToImg() throws IOException {
+		List<Integer> written = new ArrayList<Integer>();
+		if (!isModified()) return written;
+		Afs afs = img();
+		File bak = imgBackupDir();
+		if (modPlayers) {
+			byte[] p = Afs.repackLike(rawPlayers, players);
+			afs.writeEntry(PLAYERS_ENTRY, p, bak);
+			rawPlayers = p;
+			modPlayers = false;
+			written.add(PLAYERS_ENTRY);
+		}
+		if (modTactics) {
+			byte[] p = Afs.repackLike(rawTactics, tactics);
+			afs.writeEntry(TACTICS_ENTRY, p, bak);
+			rawTactics = p;
+			modTactics = false;
+			written.add(TACTICS_ENTRY);
+		}
+		if (modNames) {
+			byte[] p = Afs.repackLike(rawNames, names);
+			afs.writeEntry(NAMES_ENTRY, p, bak);
+			rawNames = p;
+			modNames = false;
+			written.add(NAMES_ENTRY);
+		}
+		if (modSquads) {
+			byte[] p = Afs.repackLike(rawSquads, squads);
+			afs.writeEntry(SQUADS_ENTRY, p, bak);
+			rawSquads = p;
+			modSquads = false;
+			written.add(SQUADS_ENTRY);
+		}
+		if (modKits) {
+			byte[] p = Afs.repackLike(rawKits, kits);
+			afs.writeEntry(KITS_ENTRY, p, bak);
+			rawKits = p;
+			modKits = false;
+			written.add(KITS_ENTRY);
+		}
+		return written;
+	}
+
+	/** Restores all afs2fs overrides and any direct dt04.img backups for the Libertadores entries (36, 38, 39, 40, 43). */
 	public List<File> restoreAll() throws IOException {
 		List<File> restored = new ArrayList<File>();
 		int[] entries = { PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, KITS_ENTRY };
 		for (int e : entries) {
 			File f = afs2fs.remove(IMG, e);
 			if (f != null) restored.add(f);
+		}
+		File bak = imgBackupDir();
+		if (bak.isDirectory() && canWriteDirect()) {
+			Afs afs = img();
+			for (int e : entries) {
+				if (afs.restoreEntry(e, bak)) restored.add(new File(bak, e + ".bin"));
+			}
 		}
 		return restored;
 	}
@@ -257,6 +316,16 @@ public class SpecialTeams {
 		int[] entries = { PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, KITS_ENTRY };
 		for (int e : entries) {
 			if (afs2fs.override(IMG, e) != null) n++;
+		}
+		return n;
+	}
+
+	public int directBackupCount() {
+		int n = 0;
+		File bak = imgBackupDir();
+		int[] entries = { PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, KITS_ENTRY };
+		for (int e : entries) {
+			if (new File(bak, e + ".bin").isFile()) n++;
 		}
 		return n;
 	}

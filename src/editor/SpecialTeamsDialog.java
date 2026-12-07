@@ -76,40 +76,68 @@ public class SpecialTeamsDialog {
 		final Runnable showWhere = new Runnable() {
 			public void run() {
 				int ov = st.overrideCount();
-				where.setText(ov > 0 ? ov + " of 5 Libertadores dt04.img entries overridden in afs2fs"
-						: "Reading original img\\dt04.img entries 36, 38, 39, 40, 43");
+				int dir = st.directBackupCount();
+				if (ov > 0 && dir > 0) where.setText(ov + " afs2fs override(s) + " + dir + " direct dt04.img edit(s)");
+				else if (ov > 0) where.setText(ov + " of 5 Libertadores entries overridden in Kitserver (afs2fs)");
+				else if (dir > 0) where.setText(dir + " of 5 Libertadores entries modified directly in dt04.img (backed up)");
+				else where.setText("Reading original img\\dt04.img entries 36, 38, 39, 40, 43");
 			}
 		};
 		showWhere.run();
-		JLabel note = new JLabel("<html><body style='width:620px'><b>Copa Libertadores teams (dt04.img).</b> The 38 licensed Copa Libertadores teams "
-				+ "(and Arsenal) are stored apart from EDIT.bin in <tt>img\\dt04.img</tt> (players in #36, tactics in #38, names in #39, "
-				+ "squads in #40, team list in #42, kits in #43). When the game folder is set, the editor now loads them directly in the "
-				+ "<b>Teams</b> and <b>Transfers</b> tabs (under <i>Copa Libertadores</i>) so you can edit names, squads, players, kits, "
-				+ "emblems and tactics freely and save with <b>File &gt; Save</b> (via kitserver afs2fs, never modifying the .img). "
-				+ "Use <b>Restore all</b> here to revert all Libertadores afs2fs overrides back to the original dt04.img.</body></html>");
+		JLabel note = new JLabel("<html><body style='width:640px'><b>Copa Libertadores teams (dt04.img).</b> The 38 licensed Copa Libertadores teams "
+				+ "(and Arsenal) are not in EDIT.bin — the game reads them from <tt>img\\dt04.img</tt> (players #36, tactics #38, names #39, "
+				+ "squads #40, list #42, kits #43). When the game folder is set, they appear directly in the <b>Teams</b> and <b>Transfers</b> "
+				+ "tabs under <i>Copa Libertadores</i>.<br><br>"
+				+ "<b>Two ways to save changes (chosen on File &gt; Save):</b><br>"
+				+ "&bull; <b>Kitserver (afs2fs) — Recommended:</b> leaves <tt>dt04.img</tt> untouched and writes loose override files "
+				+ "(Kitserver is bundled in <i>Tools &gt; Kitserver</i>).<br>"
+				+ "&bull; <b>Direct to dt04.img (No Kitserver):</b> replaces only the modified entries inside <tt>img\\dt04.img</tt> "
+				+ "with automatic backups in <tt>editor-img-backups\\dt04.img\\</tt>.<br>"
+				+ "<b>Restore all</b> reverts both afs2fs overrides and direct <tt>dt04.img</tt> edits back to the original files.</body></html>");
 		note.setBorder(BorderFactory.createEmptyBorder(4, 4, 8, 4));
-		JButton save = new JButton("Save names");
+		JButton save = new JButton("Save names (afs2fs)");
 		save.setEnabled(st.canWrite());
-		if (!st.canWrite()) save.setToolTipText("Needs kitserver (afs2fs) in the game folder");
+		if (!st.canWrite()) save.setToolTipText("Needs Kitserver (afs2fs) — install via Tools > Kitserver, or use Save directly to dt04.img");
 		save.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				try {
 					File f = st.save();
 					showWhere.run();
-					JOptionPane.showMessageDialog(d, "Written to " + f.getPath());
+					JOptionPane.showMessageDialog(d, "Written via afs2fs to:\n" + f.getPath());
+				} catch (Exception x) {
+					JOptionPane.showMessageDialog(d, x.getMessage(), "Save", JOptionPane.ERROR_MESSAGE);
+				}
+			}
+		});
+		JButton saveDirect = new JButton("Save directly to dt04.img");
+		saveDirect.setEnabled(st.canWriteDirect());
+		saveDirect.setToolTipText("Writes modified names directly into img\\dt04.img (no Kitserver needed; automatic backup made first)");
+		saveDirect.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (!st.isModified()) {
+					JOptionPane.showMessageDialog(d, "No name changes to save.");
+					return;
+				}
+				if (JOptionPane.showConfirmDialog(d, "Write name changes directly into img\\dt04.img?\n"
+						+ "An automatic backup will be saved in editor-img-backups\\dt04.img\\ so Restore all can revert it.",
+						"Save directly to dt04.img", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+				try {
+					st.saveDirectToImg();
+					showWhere.run();
+					JOptionPane.showMessageDialog(d, "Saved directly into img\\dt04.img (backup in editor-img-backups\\dt04.img\\).");
 				} catch (Exception x) {
 					JOptionPane.showMessageDialog(d, x.getMessage(), "Save", JOptionPane.ERROR_MESSAGE);
 				}
 			}
 		});
 		JButton restore = new JButton("Restore all");
-		restore.setEnabled(st.canWrite());
+		restore.setEnabled(st.canWrite() || st.directBackupCount() > 0);
 		restore.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				try {
 					java.util.List<File> fs = st.restoreAll();
-					JOptionPane.showMessageDialog(d, fs.isEmpty() ? "No Libertadores afs2fs overrides to restore."
-							: "Restored " + fs.size() + " dt04.img override(s).");
+					JOptionPane.showMessageDialog(d, fs.isEmpty() ? "No Libertadores overrides or dt04.img backups to restore."
+							: "Restored " + fs.size() + " entry/entries back to the original dt04.img.");
 					d.dispose();
 					show(ed);
 				} catch (Exception x) {
@@ -127,6 +155,7 @@ public class SpecialTeamsDialog {
 		});
 		JPanel b = new JPanel(new FlowLayout(FlowLayout.RIGHT));
 		b.add(save);
+		b.add(saveDirect);
 		b.add(restore);
 		b.add(close);
 		JPanel s = new JPanel(new BorderLayout());

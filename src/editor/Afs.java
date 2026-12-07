@@ -9,8 +9,9 @@ import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
 /**
- * A PES 2013 .img file (AFS archive), read only: the editor never writes .img files (afs2fs is used instead).
- * Entries are usually compressed with the WESYS variant of zlib. See docs/04 and docs/10.
+ * A PES 2013 .img file (AFS archive). By default the editor uses kitserver afs2fs to leave .img files
+ * untouched; writeEntry/restoreEntry also allow direct AFS replacement with a per-entry backup when
+ * the user chooses to save without kitserver. Entries are usually WESYS-compressed. See docs/04 and docs/15.
  */
 public class Afs {
 	public final File file;
@@ -54,6 +55,100 @@ public class Afs {
 			r.close();
 		}
 		return b;
+	}
+
+	/**
+	 * Replaces an entry directly inside the .img (AFS sectors aligned to 2048 bytes).
+	 * Saves a backup of the original table row (offset, size) + bytes once into backupDir/<entry>.bin.
+	 * Writes in-place if it fits before the next entry, otherwise appends at the end of the file.
+	 */
+	public void writeEntry(int entry, byte[] payload, File backupDir) throws IOException {
+		if (entry < 0 || entry >= offset.length) throw new IOException("Entry " + entry + " out of range in " + file.getName());
+		if (backupDir != null) {
+			backupDir.mkdirs();
+			File bak = new File(backupDir, entry + ".bin");
+			if (!bak.exists()) {
+				byte[] orig = raw(entry);
+				byte[] out = new byte[8 + orig.length];
+				put32(out, 0, offset[entry]);
+				put32(out, 4, size[entry]);
+				System.arraycopy(orig, 0, out, 8, orig.length);
+				java.nio.file.Files.write(bak.toPath(), out);
+			}
+		}
+		RandomAccessFile r = new RandomAccessFile(file, "rw");
+		try {
+			long fileLen = r.length();
+			long curOff = offset[entry] & 0xFFFFFFFFL;
+			long nextOff = fileLen;
+			if (curOff > 0) {
+				for (int i = 0; i < offset.length; i++) {
+					if (i == entry || size[i] == 0) continue;
+					long o = offset[i] & 0xFFFFFFFFL;
+					if (o > curOff && o < nextOff) nextOff = o;
+				}
+			}
+			long avail = curOff > 0 ? (nextOff - curOff) : 0;
+			long targetOff;
+			if (curOff > 0 && payload.length <= avail) {
+				targetOff = curOff;
+			} else {
+				targetOff = ((fileLen + 2047L) / 2048L) * 2048L;
+			}
+			r.seek(targetOff);
+			r.write(payload);
+			int padLen = (int) ((((long) payload.length + 2047L) / 2048L) * 2048L - payload.length);
+			if (targetOff == curOff) {
+				long clearEnd = Math.min(avail, Math.max(size[entry] & 0xFFFFFFFFL, payload.length + padLen));
+				int extra = (int) (clearEnd - payload.length);
+				if (extra > 0) r.write(new byte[extra]);
+			} else if (padLen > 0) {
+				r.write(new byte[padLen]);
+			}
+			byte[] row = new byte[8];
+			put32(row, 0, (int) targetOff);
+			put32(row, 4, payload.length);
+			r.seek(8L + 8L * entry);
+			r.write(row);
+			offset[entry] = (int) targetOff;
+			size[entry] = payload.length;
+		} finally {
+			r.close();
+		}
+	}
+
+	/** Restores an entry from backupDir/<entry>.bin and deletes the backup file. Returns true if restored. */
+	public boolean restoreEntry(int entry, File backupDir) throws IOException {
+		if (backupDir == null) return false;
+		File bak = new File(backupDir, entry + ".bin");
+		if (!bak.isFile()) return false;
+		byte[] b = java.nio.file.Files.readAllBytes(bak.toPath());
+		if (b.length < 8) throw new IOException("Invalid backup file: " + bak.getPath());
+		int origOff = le32(b, 0);
+		int origSize = le32(b, 4);
+		if (b.length != 8 + origSize) throw new IOException("Damaged backup file: " + bak.getPath());
+		RandomAccessFile r = new RandomAccessFile(file, "rw");
+		try {
+			if (origSize > 0) {
+				r.seek(origOff & 0xFFFFFFFFL);
+				r.write(b, 8, origSize);
+				int pad = (int) ((((long) origSize + 2047L) / 2048L) * 2048L - origSize);
+				if (pad > 0 && (origOff & 0xFFFFFFFFL) + origSize + pad <= r.length()) {
+					r.write(new byte[pad]);
+				}
+			}
+			byte[] row = new byte[8];
+			put32(row, 0, origOff);
+			put32(row, 4, origSize);
+			r.seek(8L + 8L * entry);
+			r.write(row);
+			offset[entry] = origOff;
+			size[entry] = origSize;
+		} finally {
+			r.close();
+		}
+		bak.delete();
+		return true;
 	}
 
 	// ---- WESYS ----

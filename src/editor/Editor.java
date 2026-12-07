@@ -310,6 +310,9 @@ public class Editor extends JFrame {
 				+ (file.isModified() ? " *" : "")));
 	}
 
+	/** Session preference for saving Copa Libertadores changes: 0 = ask, 1 = afs2fs, 2 = direct to dt04.img. */
+	private int libSaveMode = 0;
+
 	private void save(File dest) {
 		if (file == null) return;
 		if (dest == null) {
@@ -322,16 +325,67 @@ public class Editor extends JFrame {
 			StringBuilder msg = new StringBuilder();
 			if (saveEdit) msg.append(" Saved ").append(dest.getPath()).append(" (backup .bak-<date> made first).");
 			if (file.isLibertadoresModified()) {
-				java.util.List<File> libSaved = file.libertadores.saveAll();
-				if (!libSaved.isEmpty()) {
-					msg.append(msg.length() > 0 ? "  " : " ").append("Copa Libertadores: saved ")
-							.append(libSaved.size()).append(" dt04.img file(s) via afs2fs.");
-				}
+				String libRes = saveLibertadores();
+				if (libRes != null) msg.append(msg.length() > 0 ? "  " : " ").append(libRes);
 			}
 			status.setText(msg.toString());
 			updateTitle();
 		} catch (IOException e) {
 			JOptionPane.showMessageDialog(this, "Could not save:\n" + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	/**
+	 * Saves Copa Libertadores changes after informing the user of both options:
+	 * 1) Kitserver (afs2fs) — recommended, leaves dt04.img untouched;
+	 * 2) Direct to img\dt04.img — works without Kitserver, makes automatic backups in editor-img-backups\dt04.img\.
+	 */
+	private String saveLibertadores() throws IOException {
+		SpecialTeams st = file.libertadores;
+		if (st == null || !st.isModified()) return null;
+		boolean hasKs = st.canWrite();
+		int mode = libSaveMode;
+		if (mode == 1 && !hasKs) mode = 0;
+		if (mode == 0) {
+			javax.swing.JCheckBox remember = new javax.swing.JCheckBox("Remember my choice for this session", false);
+			String html = "<html><body style='width:480px'>"
+					+ "<b>How do you want to save Copa Libertadores changes?</b><br><br>"
+					+ "Copa Libertadores teams are not in EDIT.bin — the game reads them from <tt>img\\dt04.img</tt> "
+					+ "(entries #36, #38, #39, #40, #43). You have two options:<br><br>"
+					+ "<b>1. Kitserver (afs2fs) — Recommended" + (hasKs ? " (detected)" : " (not installed)") + ":</b><br>"
+					+ "Leaves <tt>dt04.img</tt> untouched and writes loose override files in kitserver. "
+					+ "Safest option and compatible with patches." + (hasKs ? "" : " Kitserver comes bundled in <i>Tools &gt; Kitserver</i>.") + "<br><br>"
+					+ "<b>2. Write directly to dt04.img (No Kitserver):</b><br>"
+					+ "Replaces only the modified entries inside <tt>img\\dt04.img</tt> so the game loads them without Kitserver. "
+					+ "An automatic backup is saved in <tt>editor-img-backups\\dt04.img\\</tt> and can be reverted anytime via "
+					+ "<i>Tools &gt; Copa Libertadores teams &gt; Restore all</i>."
+					+ "</body></html>";
+			Object[] content = { new JLabel(html), remember };
+			Object[] opts = hasKs
+					? new Object[] { "Kitserver (afs2fs)", "Write directly to dt04.img", "Cancel" }
+					: new Object[] { "Install Kitserver...", "Write directly to dt04.img", "Cancel" };
+			int r = JOptionPane.showOptionDialog(this, content, "Save Copa Libertadores (dt04.img)",
+					JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, opts, opts[0]);
+			if (r == 0) {
+				if (hasKs) {
+					mode = 1;
+				} else {
+					KitserverDialog.show(this);
+					return "Copa Libertadores changes kept in memory (save again after attaching Kitserver).";
+				}
+			} else if (r == 1) {
+				mode = 2;
+			} else {
+				return "Copa Libertadores changes not saved yet (kept in memory).";
+			}
+			if (remember.isSelected()) libSaveMode = mode;
+		}
+		if (mode == 1) {
+			java.util.List<File> fs = st.saveAll();
+			return "Copa Libertadores: saved " + fs.size() + " file(s) via Kitserver (afs2fs).";
+		} else {
+			java.util.List<Integer> es = st.saveDirectToImg();
+			return "Copa Libertadores: wrote " + es.size() + " entry/entries directly to dt04.img (backup in editor-img-backups).";
 		}
 	}
 

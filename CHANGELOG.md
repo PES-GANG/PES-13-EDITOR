@@ -1,5 +1,14 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.23
+- **Two save options for Copa Libertadores teams (dt04.img)**: when saving Copa Libertadores changes (`File > Save`
+  or `Tools > Copa Libertadores teams`), the editor now informs the user of both options and lets them choose:
+  1. **Kitserver (afs2fs) (Recommended)**: keeps `dt04.img` untouched and writes loose override files.
+  2. **Write directly to `dt04.img` (No Kitserver)**: replaces only the modified AFS entries directly inside
+     `img\dt04.img` (in-place when it fits, or appended at the end, 2048-byte aligned) with automatic per-entry
+     backups in `<game>\editor-img-backups\dt04.img\`.
+- **Restore all** in `Tools > Copa Libertadores teams` now restores both afs2fs overrides and direct `dt04.img` edits.
+
 ## 0.0.22
 - **Copa Libertadores teams as first-class teams**: when the game folder is set, all 38 licensed Copa Libertadores
   teams (Boca Juniors, Universidad de Chile, Peñarol, Nacional, Olimpia, Arsenal, etc.) and their 943 players are

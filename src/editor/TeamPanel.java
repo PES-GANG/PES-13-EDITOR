@@ -301,7 +301,7 @@ public class TeamPanel extends JPanel {
 			name.setEnabled(t.nameAdr >= 0);
 			shortName.setEnabled(t.nameAdr >= 0);
 			info.setText("  Team ID " + t.id
-					+ (t.isLibertadores() ? "  [Copa Libertadores · dt04.img]" : "")
+					+ (t.isLibertadores() ? "  [Copa Libertadores · dt04.img — saved via Kitserver afs2fs or directly to dt04.img]" : "")
 					+ "   players " + t.size() + "/32"
 					+ (t.hasKits() ? "   kit texture base " + t.getKitTextureBase() : "   (no kit record)"));
 			if (t.nameAdr >= 0) colours.add(colourRow("Supporters", 3, -1, false));
