@@ -39,6 +39,9 @@ public class SpecialTeams {
 	public final int playerIndexEntry, playersEntry, tacticsEntry, namesEntry, squadsEntry, extraEntry, listEntry, kitsEntry;
 
 	private Afs imgCache;
+	private EditFile editFile;
+	private byte[] syncedNames;                 // names as last copied to EDIT.bin
+	private final java.util.Set<Integer> renamed = new java.util.LinkedHashSet<Integer>(); // pending dt04.img mirror
 	private byte[] rawPlayerIndex, rawPlayers, rawTactics, rawNames, rawSquads, rawExtra, rawKits;
 	public byte[] playerIndex, players, tactics, names, squads, extra, kits;
 	private boolean modPlayerIndex, modPlayers, modTactics, modNames, modSquads, modExtra, modKits;
@@ -154,6 +157,8 @@ public class SpecialTeams {
 		players = Afs.unpack(rawPlayers);
 
 		index(editFile);
+		this.editFile = editFile;
+		syncedNames = names.clone();
 		if (ids.isEmpty()) throw new IOException(imgName + " entry " + namesEntry + " has no team names.");
 	}
 
@@ -327,7 +332,7 @@ public class SpecialTeams {
 	}
 
 	/**
-	 * Syncs sub[3] of #41 / #1990 / #1999 (38 x 152 B: 72 B team name + 72 B short name) with #39 / #1988 / #1997
+	 * Syncs sub[3] of #41 / #1990 / #1999 (38 x 152 B: 72 B team name + 4 B short name + 76 B internal key, which must be kept) with #39 / #1988 / #1997
 	 * so the game displays the updated team name and short name in every Libertadores screen.
 	 */
 	private void syncExtraNames() {
@@ -339,15 +344,107 @@ public class SpecialTeams {
 		for (int i = 0; i < ids.size() && (i + 1) * 152 <= s3; i++) {
 			int rec = o3 + i * 152;
 			EditFile.putUtf8(extra, rec, 72, name(i, 0));
-			EditFile.putUtf8(extra, rec + 72, 72, shortName(i));
+			EditFile.putUtf8(extra, rec + 72, 4, shortName(i));
 		}
 		modExtra = true;
+	}
+
+	/** 20 language names (72 B each) + 4 B short name: the block the game copies into EDIT.bin. */
+	private static final int NAME_BLOCK = LANGS * NAME + 4;
+
+	/**
+	 * The game shows the names saved in EDIT.bin over the ones in the .img files: EDIT.bin holds byte-exact
+	 * copies of each Libertadores name block (team-name table and a second table), so every copy of the old
+	 * block is replaced. The change is written with File &gt; Save.
+	 */
+	private void syncNameCopies() {
+		for (int i = 0; i < ids.size(); i++) {
+			int o = nameOffsets.get(i), id = ids.get(i);
+			byte[] old = java.util.Arrays.copyOfRange(syncedNames, o, o + NAME_BLOCK);
+			byte[] now = java.util.Arrays.copyOfRange(names, o, o + NAME_BLOCK);
+			if (java.util.Arrays.equals(old, now)) continue;
+			renamed.add(id);
+			System.arraycopy(now, 0, syncedNames, o, NAME_BLOCK);
+			if (editFile == null) continue;
+			byte[] d = editFile.data;
+			boolean found = false;
+			if (old[0] != 0) {
+				for (int p = 0; p + NAME_BLOCK <= d.length; p++) {
+					if (d[p] != old[0] || !matches(d, p, old)) continue;
+					System.arraycopy(now, 0, d, p, NAME_BLOCK);
+					p += NAME_BLOCK - 1;
+					found = true;
+				}
+			}
+			// a table record that was already out of sync is matched by team id
+			for (int k = 0; k < EditFile.TEAM_NAMES_COUNT; k++) {
+				int a = EditFile.TEAM_NAMES + k * EditFile.TEAM_NAMES_SIZE;
+				if (a + REC <= d.length && Afs.le16(d, a + 1444) == id) {
+					System.arraycopy(now, 0, d, a, NAME_BLOCK);
+					found = true;
+				}
+			}
+			if (found) editFile.setModified();
+		}
+	}
+
+	private static boolean matches(byte[] d, int at, byte[] what) {
+		for (int k = 0; k < what.length; k++) {
+			if (d[at + k] != what[k]) return false;
+		}
+		return true;
+	}
+
+	/** With DLC 6.0 the base dt04.img #39 / #41 keep their own copy of the 2012 names: update renamed teams there. */
+	private void mirrorBaseNames(boolean viaAfs2fs) throws IOException {
+		if (!DLC_IMG.equals(imgName) || renamed.isEmpty()) return;
+		File dt04 = new File(new File(game, "img"), IMG);
+		if (!dt04.isFile()) return;
+		Afs base = new Afs(dt04);
+		byte[][] raw = new byte[2][], data = new byte[2][];
+		int[] entries = { NAMES_ENTRY, EXTRA_ENTRY };
+		for (int k = 0; k < 2; k++) {
+			File ov = viaAfs2fs ? afs2fs.override(IMG, entries[k]) : null;
+			raw[k] = ov != null ? Files.readAllBytes(ov.toPath()) : base.raw(entries[k]);
+			data[k] = Afs.unpack(raw[k]).clone();
+		}
+		boolean[] changed = new boolean[2];
+		for (int i = 0; i < ids.size(); i++) {
+			if (!renamed.contains(ids.get(i))) continue;
+			for (int o = HEAD; o + REC <= data[0].length; o += REC) {
+				if (Afs.le16(data[0], o + 1444) == ids.get(i)) {
+					System.arraycopy(names, nameOffsets.get(i), data[0], o, NAME_BLOCK);
+					changed[0] = true;
+				}
+			}
+			if (extra == null || EditFile.s32(extra, 0) < 4 || EditFile.s32(data[1], 0) < 4) continue;
+			int from = EditFile.s32(extra, 8 + 3 * 12) + i * 152;
+			int at = EditFile.s32(data[1], 8 + 3 * 12), len = EditFile.s32(data[1], 8 + 3 * 12 + 4);
+			byte[] key = java.util.Arrays.copyOfRange(extra, from + 76, from + 152);
+			for (int r = at; key[0] != 0 && r + 152 <= at + len; r += 152) {
+				if (matches(data[1], r + 76, key)) {
+					System.arraycopy(extra, from, data[1], r, 76);
+					changed[1] = true;
+				}
+			}
+		}
+		for (int k = 0; k < 2; k++) {
+			if (!changed[k]) continue;
+			byte[] out = Afs.repackLike(raw[k], data[k]);
+			if (viaAfs2fs) {
+				afs2fs.write(IMG, entries[k], "libertadores-base", out);
+			} else {
+				if (out.length > base.availableInPlace(entries[k])) throw new IOException(IMG + " #" + entries[k] + " does not fit in place.");
+				base.writeEntry(entries[k], out, new File(new File(game, "editor-img-backups"), IMG));
+			}
+		}
+		renamed.clear();
 	}
 
 	// ---- dirty flags ----
 	public void markPlayersModified() { modPlayers = true; }
 	public void markTacticsModified() { modTactics = true; }
-	public void markNamesModified() { modNames = true; modExtra = true; }
+	public void markNamesModified() { modNames = true; modExtra = true; syncNameCopies(); }
 	public void markSquadsModified() { modSquads = true; }
 	public void markKitsModified() { modKits = true; }
 
@@ -364,7 +461,10 @@ public class SpecialTeams {
 		List<File> written = new ArrayList<File>();
 		if (!isModified()) return written;
 		if (!canWrite()) throw new IOException("The game folder has no kitserver/afs2fs to write " + label + " changes to.");
-		if (modNames) syncExtraNames();
+		if (modNames) {
+			syncExtraNames();
+			mirrorBaseNames(true);
+		}
 		if (modPlayerIndex && playerIndexEntry >= 0) {
 			File f = afs2fs.write(imgName, playerIndexEntry, filePrefix + "-pindex", Afs.repackLike(rawPlayerIndex, playerIndex));
 			rawPlayerIndex = Files.readAllBytes(f.toPath());
@@ -424,7 +524,10 @@ public class SpecialTeams {
 		if (!isModified()) return written;
 		Afs afs = img();
 		File bak = imgBackupDir();
-		if (modNames) syncExtraNames();
+		if (modNames) {
+			syncExtraNames();
+			mirrorBaseNames(false);
+		}
 		if (modPlayerIndex && playerIndexEntry >= 0) {
 			byte[] p = Afs.repackLike(rawPlayerIndex, playerIndex);
 			afs.writeEntry(playerIndexEntry, p, bak);
@@ -496,6 +599,15 @@ public class SpecialTeams {
 				if (afs.restoreEntry(e, bak)) restored.add(new File(bak, e + ".bin"));
 			}
 		}
+		if (DLC_IMG.equals(imgName)) { // the name mirror in the base dt04.img
+			File dt04 = new File(new File(game, "img"), IMG);
+			File bak04 = new File(new File(game, "editor-img-backups"), IMG);
+			for (int e : new int[] { NAMES_ENTRY, EXTRA_ENTRY }) {
+				File f = afs2fs.remove(IMG, e);
+				if (f != null) restored.add(f);
+				if (dt04.isFile() && new Afs(dt04).restoreEntry(e, bak04)) restored.add(new File(bak04, e + ".bin"));
+			}
+		}
 		return restored;
 	}
 
@@ -547,12 +659,12 @@ public class SpecialTeams {
 			if (l == 5 || l == 12 || l == 13) continue;
 			put(nameOffsets.get(i) + l * NAME, NAME, s);
 		}
-		modNames = true;
+		markNamesModified();
 	}
 
 	public void setShortName(int i, String s) {
 		put(nameOffsets.get(i) + 1440, 4, s.toUpperCase());
-		modNames = true;
+		markNamesModified();
 	}
 
 	public File save() throws IOException {

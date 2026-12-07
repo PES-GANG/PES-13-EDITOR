@@ -130,66 +130,64 @@ public class EmblemPack {
 	 * the pack's usual emblems for a team that has none) and writes the pack through afs2fs.
 	 */
 	public File setEmblem(int teamId, BufferedImage im) throws IOException {
+		int k = emblemItem(teamId);
+		if (k >= 0 && putInSlot(k, im)) return writeOverride(raw);
 		putEmblemInPack(teamId, im);
 		return save();
 	}
 
 	/**
-	 * Same as setEmblem, but writes directly into the source .img (compacting with 4-byte alignment + zlib-9
-	 * when needed so dt0f.img never grows past its original size) and also mirrors into dt04.img #77 when
-	 * dt0f.img #2739 is active and dt04.img #77 also carries that team's emblem.
+	 * Writes the emblem directly into the .img, inside the space of the team's current emblem: no item or
+	 * entry changes size or position (the game does not start when the pack is rebuilt). Colours are reduced
+	 * if needed to fit. Teams without an emblem in the pack are refused.
 	 */
 	public File setEmblemDirect(int teamId, BufferedImage im) throws IOException {
-		putEmblemInPack(teamId, im);
+		int k = emblemItem(teamId);
+		if (k < 0) throw new IOException("Team " + teamId + " has no emblem in the pack; adding one directly is not safe (use Kitserver).");
+		if (!putInSlot(k, im)) throw new IOException("The emblem does not fit in the space of the current one.");
 		File imgFile = (source != null && source.isFile() && source.getName().equalsIgnoreCase(img))
 				? source : new File(new File(afs2fs.game, "img"), img);
 		Afs afs = new Afs(imgFile);
-		long avail = afs.availableInPlace(entry);
-		byte[] out = Afs.repackLike(raw, pack.data);
-		if (avail > 0 && out.length > avail) {
-			pack.compact(false);
-			out = Afs.repackLike(raw, pack.data);
-		}
-		if (avail > 0 && out.length > avail) {
-			pack.compact(true);
-			out = Afs.repackLike(raw, pack.data);
-		}
-		File bak = new File(new File(afs2fs.game, "editor-img-backups"), img);
-		afs.writeEntry(entry, out, bak);
-		raw = out;
+		if (raw.length > afs.availableInPlace(entry)) throw new IOException(img + " #" + entry + " does not fit in place.");
+		afs.writeEntry(entry, raw, new File(new File(afs2fs.game, "editor-img-backups"), img));
 		source = imgFile;
+		return imgFile;
+	}
 
-		// If active pack is dt0f.img #2739, also mirror into img\dt04.img #77 when that emblem exists there
-		if ("dt0f.img".equalsIgnoreCase(img)) {
-			File dt04File = new File(new File(afs2fs.game, "img"), "dt04.img");
-			if (dt04File.isFile()) {
-				try {
-					Afs a04 = new Afs(dt04File);
-					if (a04.count() > 77 && a04.size[77] > 0) {
-						byte[] r04 = a04.raw(77);
-						TexContainer c04 = TexContainer.parse(Afs.unpack(r04));
-						if (c04 != null) {
-							int k04 = c04.find(emblemName(teamId, "r"));
-							if (k04 < 0) k04 = c04.find(emblemName(teamId, "f"));
-							if (k04 >= 0) {
-								c04.setTexture(k04, WeImage.encodeLike(c04.texture(k04), im));
-								byte[] out04 = Afs.repackLike(r04, c04.data);
-								long av04 = a04.availableInPlace(77);
-								if (av04 > 0 && out04.length > av04) {
-									c04.compact(true);
-									out04 = Afs.repackLike(r04, c04.data);
-								}
-								File bak04 = new File(new File(afs2fs.game, "editor-img-backups"), "dt04.img");
-								a04.writeEntry(77, out04, bak04);
-							}
-						}
-					}
-				} catch (Exception ex) {
-					// non-fatal mirror fallback
+	/** Puts the image in item k without changing the item's size; false when it cannot be made to fit. */
+	private boolean putInSlot(int k, BufferedImage im) throws IOException {
+		int[] it = pack.items.get(k);
+		byte[] item = pack.item(k);
+		byte[] we = WeImage.encodeLike(pack.texture(k), im);
+		byte[] fitted = null;
+		if (Afs.isWesys(item) && item[2] == 1) {
+			for (int colours : new int[] { 256, 128, 64, 48, 32, 24, 16, 12, 8 }) {
+				byte[] t = colours == 256 ? we : WeImage.reduceColours(we, colours);
+				if (t == null) break;
+				byte[] z = Afs.packItem(item, t);
+				if (z.length <= it[1]) {
+					fitted = java.util.Arrays.copyOf(z, it[1]);
+					break;
 				}
 			}
+		} else if (we.length == item.length) {
+			fitted = we;
 		}
-		return imgFile;
+		if (fitted == null) return false;
+		System.arraycopy(fitted, 0, pack.data, it[0], it[1]);
+		if (Afs.isWesys(raw) && raw[2] == 0) { // stored entry: change only these bytes, keep its header and padding
+			raw = raw.clone();
+			System.arraycopy(fitted, 0, raw, 16 + it[0], it[1]);
+		} else {
+			raw = Afs.repackLike(raw, pack.data);
+		}
+		return true;
+	}
+
+	private File writeOverride(byte[] out) throws IOException {
+		File f = afs2fs.write(img, entry, "emblems", out);
+		source = f;
+		return f;
 	}
 
 	private void putEmblemInPack(int teamId, BufferedImage im) throws IOException {

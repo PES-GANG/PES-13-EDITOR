@@ -183,6 +183,70 @@ public class WeImage {
 		return im;
 	}
 
+	/** The same 8-bit texture with at most n colours (weighted k-means over its palette), or null if not 8-bit. */
+	public static byte[] reduceColours(byte[] we, int n) {
+		if (!isWe(we) || type(we) != 3 || bpp(we) != 8) return null;
+		int po = Afs.le16(we, 12) == 0 ? 16 : Afs.le16(we, 12), px = Afs.le16(we, 14) == 0 ? 16 + 1024 : Afs.le16(we, 14);
+		int[] count = new int[256];
+		for (int p = px; p < we.length; p++) count[we[p] & 0xFF]++;
+		double[][] v = new double[256][4];
+		int first = 0;
+		for (int i = 0; i < 256; i++) {
+			double a = (we[po + 4 * i + 3] & 0xFF);
+			for (int c = 0; c < 3; c++) v[i][c] = (we[po + 4 * i + c] & 0xFF) * a / 255;
+			v[i][3] = a;
+			if (count[i] > count[first]) first = i;
+		}
+		double[][] centre = new double[n][];
+		centre[0] = v[first].clone();
+		for (int j = 1; j < n; j++) {
+			int best = first;
+			double bestD = -1;
+			for (int i = 0; i < 256; i++) {
+				if (count[i] == 0) continue;
+				double near = Double.MAX_VALUE;
+				for (int q = 0; q < j; q++) near = Math.min(near, distance(v[i], centre[q]));
+				if (near * Math.sqrt(count[i]) > bestD) {
+					bestD = near * Math.sqrt(count[i]);
+					best = i;
+				}
+			}
+			centre[j] = v[best].clone();
+		}
+		int[] map = new int[256];
+		for (int pass = 0; pass < 30; pass++) {
+			double[][] sum = new double[n][5];
+			for (int i = 0; i < 256; i++) {
+				if (count[i] == 0) continue;
+				for (int j = 1, q = map[i] = 0; j < n; j++) {
+					if (distance(v[i], centre[j]) < distance(v[i], centre[q])) map[i] = q = j;
+				}
+				for (int c = 0; c < 4; c++) sum[map[i]][c] += v[i][c] * count[i];
+				sum[map[i]][4] += count[i];
+			}
+			for (int j = 0; j < n; j++) {
+				if (sum[j][4] > 0) for (int c = 0; c < 4; c++) centre[j][c] = sum[j][c] / sum[j][4];
+			}
+		}
+		byte[] o = we.clone();
+		java.util.Arrays.fill(o, po, po + 1024, (byte) 0);
+		for (int j = 0; j < n; j++) { // each group takes the real colour closest to its centre
+			int best = -1;
+			for (int i = 0; i < 256; i++) {
+				if (count[i] > 0 && map[i] == j && (best < 0 || distance(v[i], centre[j]) < distance(v[best], centre[j]))) best = i;
+			}
+			if (best >= 0) System.arraycopy(we, po + 4 * best, o, po + 4 * j, 4);
+		}
+		for (int p = px; p < we.length; p++) o[p] = (byte) map[we[p] & 0xFF];
+		return o;
+	}
+
+	private static double distance(double[] a, double[] b) {
+		double d = 0;
+		for (int c = 0; c < 4; c++) d += (a[c] - b[c]) * (a[c] - b[c]);
+		return d;
+	}
+
 	// ------------------------------------------------------------ quantizer
 	/** Median cut over ARGB: fills pal (256 entries) and returns one index per pixel. */
 	static byte[] quantize(int[] argb, int[] pal) {

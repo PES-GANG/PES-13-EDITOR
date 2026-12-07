@@ -329,12 +329,16 @@ public class TeamIO {
 		for (int i = 0; i < EditFile.SQUAD_MAX; i++) {
 			int pid = i < targets.size() ? targets.get(i).getId() : 0;
 			EditFile.put32(sqBuf, t.squadAdr + 4 + 4 * i, pid);
-			int num = i < slots.size() ? squad[132 + slots.get(i)] & 0xFF : 0;
+			int num = i < slots.size() ? squad[132 + slots.get(i)] & 0xFF : t.isLibertadores() ? 0xFF : 0;
 			EditFile.put8(sqBuf, t.squadAdr + 132 + i, num);
 		}
 		t.markSquadModified();
 		if (names && t.nameAdr >= 0 && e.get("names.bin") != null) {
-			copyExcept(e.get("names.bin"), t.nameBuf(), t.nameAdr, new int[][] { { 1444, 4 }, { 1456, 4 } });
+			byte[] nm = e.get("names.bin");
+			boolean noColors = true; // converted teams carry zeros in 1448..1455: keep the target's values
+			for (int i = 1448; i < 1456 && i < nm.length; i++) noColors &= nm[i] == 0;
+			copyExcept(nm, t.nameBuf(), t.nameAdr, noColors ? new int[][] { { 1444, 4 }, { 1448, 8 }, { 1456, 4 } }
+					: new int[][] { { 1444, 4 }, { 1456, 4 } });
 			t.markNameModified();
 		}
 		StringBuilder notes = new StringBuilder();
@@ -351,8 +355,12 @@ public class TeamIO {
 						File out = ep.setEmblem(targetId, im);
 						notes.append("\nEmblem written via afs2fs: ").append(out.getName());
 					} else {
-						ep.setEmblemDirect(targetId, im);
-						notes.append("\nEmblem written directly to ").append(ep.img).append(" (backup saved).");
+						try {
+							ep.setEmblemDirect(targetId, im);
+							notes.append("\nEmblem written directly to ").append(ep.img).append(" (backup saved).");
+						} catch (java.io.IOException x) {
+							notes.append("\nEmblem not written: ").append(x.getMessage());
+						}
 					}
 				} else if (!t.isLibertadores() && t.nameAdr >= 0) {
 					int s = ee.importFor(t, im);

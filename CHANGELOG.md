@@ -1,5 +1,18 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.36
+Confirmed in game while replacing Juan Aurich (1.04 + DLC 6.0).
+- **Emblems no longer stop the game from starting**: the pack is never rebuilt. The new emblem is written inside the
+  space of the current one (reducing colours if needed); same entry size and offsets. No more mirror into `dt04.img #77`.
+- **Libertadores renames now show in game**: every copy of the old name block inside `EDIT.bin` is replaced (saved with
+  File > Save), and the base `dt04.img #39 / #41` are updated too. `Restore all` reverts the `.img` files, not `EDIT.bin`.
+
+## 0.0.35
+- **Fixed saving a renamed Copa Libertadores team wiping the internal key of all 38 teams** (`#41` / `#1990` / `#1999`,
+  `sub[3]`): each record is `72 B name + 4 B short name + 76 B key`; the editor was clearing 72 B for the short name.
+- Importing a `.pes13team` without colours no longer zeroes bytes `1448..1455` of the team's name record.
+- Importing into a Libertadores squad leaves `0xFF` (not `0`) as the shirt number of empty slots.
+
 ## 0.0.34
 - **Fixed direct `dt0f.img` emblem writing (`#2739`) rejecting Data Pack 6.0**:
   - Growing `dt0f.img` past its original `168,570,880` bytes causes `pes2013.exe` 1.04 to reject the entire Data Pack

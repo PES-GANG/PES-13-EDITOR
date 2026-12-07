@@ -71,34 +71,18 @@ public class Afs {
 		return Math.max(0L, nextOff - curOff);
 	}
 
-	/** WESYS-compressed copy using 00 00 01 WESYS header (for sub-items inside emblem packs #77 / #2739). */
-	public static byte[] packSubItem(byte[] data) {
-		byte[] p = packNoPad(data);
-		p[1] = 0;
-		return p;
-	}
-
-	private static byte[] packNoPad(byte[] data) {
-		Deflater d = new Deflater(9);
+	/** Compresses a sub-item with the header of the item it replaces, at zlib's default level like the game's own. */
+	public static byte[] packItem(byte[] like, byte[] data) {
+		Deflater d = new Deflater(6);
 		d.setInput(data);
 		d.finish();
 		ByteArrayOutputStream bo = new ByteArrayOutputStream(data.length / 2 + 64);
 		byte[] buf = new byte[65536];
-		while (!d.finished()) {
-			int n = d.deflate(buf);
-			bo.write(buf, 0, n);
-		}
+		while (!d.finished()) bo.write(buf, 0, d.deflate(buf));
 		d.end();
 		byte[] z = bo.toByteArray();
 		byte[] o = new byte[16 + z.length];
-		o[0] = 0;
-		o[1] = 1;
-		o[2] = 1;
-		o[3] = 'W';
-		o[4] = 'E';
-		o[5] = 'S';
-		o[6] = 'Y';
-		o[7] = 'S';
+		System.arraycopy(like, 0, o, 0, 8);
 		put32(o, 8, z.length);
 		put32(o, 12, data.length);
 		System.arraycopy(z, 0, o, 16, z.length);
