@@ -21,9 +21,9 @@ public class SpecialTeams {
 	public static final String IMG = "dt04.img", DLC_IMG = "dt0f.img";
 	public static final int PLAYERS_ENTRY = 36, TACTICS_ENTRY = 38, NAMES_ENTRY = 39, SQUADS_ENTRY = 40,
 			LIST_ENTRY = 42, KITS_ENTRY = 43;
-	public static final int DLC12_PLAYERS = 1985, DLC12_TACTICS = 1987, DLC12_NAMES = 1988, DLC12_SQUADS = 1989,
+	public static final int DLC12_PINDEX = 1984, DLC12_PLAYERS = 1985, DLC12_TACTICS = 1987, DLC12_NAMES = 1988, DLC12_SQUADS = 1989,
 			DLC12_LIST = 1991, DLC12_KITS = 1992;
-	public static final int DLC13_PLAYERS = 1994, DLC13_TACTICS = 1996, DLC13_NAMES = 1997, DLC13_SQUADS = 1998,
+	public static final int DLC13_PINDEX = 1993, DLC13_PLAYERS = 1994, DLC13_TACTICS = 1996, DLC13_NAMES = 1997, DLC13_SQUADS = 1998,
 			DLC13_LIST = 2000, DLC13_KITS = 2001;
 	public static final int NAMES = NAMES_ENTRY, LIST = LIST_ENTRY; // kept for compatibility
 	public static final int HEAD = 32, REC = 1460, NAME = 72, LANGS = 20, TACTICS_SIZE = 132;
@@ -36,12 +36,12 @@ public class SpecialTeams {
 	public final String imgName;     // "dt04.img" or "dt0f.img"
 	public final File imgFile;       // physical .img path (img\dt04.img or ProgramData\...\download\dt0f.img)
 	public final String filePrefix;  // "libertadores" or "libertadores2013"
-	public final int playersEntry, tacticsEntry, namesEntry, squadsEntry, listEntry, kitsEntry;
+	public final int playerIndexEntry, playersEntry, tacticsEntry, namesEntry, squadsEntry, listEntry, kitsEntry;
 
 	private Afs imgCache;
-	private byte[] rawPlayers, rawTactics, rawNames, rawSquads, rawKits;
-	public byte[] players, tactics, names, squads, kits;
-	private boolean modPlayers, modTactics, modNames, modSquads, modKits;
+	private byte[] rawPlayerIndex, rawPlayers, rawTactics, rawNames, rawSquads, rawKits;
+	public byte[] playerIndex, players, tactics, names, squads, kits;
+	private boolean modPlayerIndex, modPlayers, modTactics, modNames, modSquads, modKits;
 
 	public final List<Integer> ids = new ArrayList<Integer>();
 	private final List<Integer> nameOffsets = new ArrayList<Integer>();
@@ -80,13 +80,13 @@ public class SpecialTeams {
 		if (dlc != null) {
 			try {
 				out.add(new SpecialTeams(game, editFile, "Copa Libertadores 2012", "Lib 2012", DLC_IMG, dlc, "libertadores2012",
-						DLC12_PLAYERS, DLC12_TACTICS, DLC12_NAMES, DLC12_SQUADS, DLC12_LIST, DLC12_KITS));
+						DLC12_PINDEX, DLC12_PLAYERS, DLC12_TACTICS, DLC12_NAMES, DLC12_SQUADS, DLC12_LIST, DLC12_KITS));
 			} catch (IOException e) {
 				// fallback below if needed
 			}
 			try {
 				out.add(new SpecialTeams(game, editFile, "Copa Libertadores 2013", "Lib 2013", DLC_IMG, dlc, "libertadores2013",
-						DLC13_PLAYERS, DLC13_TACTICS, DLC13_NAMES, DLC13_SQUADS, DLC13_LIST, DLC13_KITS));
+						DLC13_PINDEX, DLC13_PLAYERS, DLC13_TACTICS, DLC13_NAMES, DLC13_SQUADS, DLC13_LIST, DLC13_KITS));
 			} catch (IOException e) {
 				// ignore
 			}
@@ -96,7 +96,7 @@ public class SpecialTeams {
 		if (dt04.isFile()) {
 			try {
 				out.add(new SpecialTeams(game, editFile, "Copa Libertadores", "Libertadores", IMG, dt04, "libertadores",
-						PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, LIST_ENTRY, KITS_ENTRY));
+						-1, PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, LIST_ENTRY, KITS_ENTRY));
 			} catch (IOException e) {
 				// ignore
 			}
@@ -112,12 +112,12 @@ public class SpecialTeams {
 	/** Default constructor for dt04.img Libertadores 2012. */
 	public SpecialTeams(File game, EditFile editFile) throws IOException {
 		this(game, editFile, "Copa Libertadores", "Libertadores", IMG, new File(new File(game, "img"), IMG), "libertadores",
-				PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, LIST_ENTRY, KITS_ENTRY);
+				-1, PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, LIST_ENTRY, KITS_ENTRY);
 	}
 
 	public SpecialTeams(File game, EditFile editFile, String label, String shortLabel, String imgName, File imgFile,
-			String filePrefix, int playersEntry, int tacticsEntry, int namesEntry, int squadsEntry, int listEntry,
-			int kitsEntry) throws IOException {
+			String filePrefix, int playerIndexEntry, int playersEntry, int tacticsEntry, int namesEntry, int squadsEntry,
+			int listEntry, int kitsEntry) throws IOException {
 		this.game = game;
 		this.afs2fs = new Afs2fs(game);
 		this.label = label;
@@ -125,6 +125,7 @@ public class SpecialTeams {
 		this.imgName = imgName;
 		this.imgFile = imgFile;
 		this.filePrefix = filePrefix;
+		this.playerIndexEntry = playerIndexEntry;
 		this.playersEntry = playersEntry;
 		this.tacticsEntry = tacticsEntry;
 		this.namesEntry = namesEntry;
@@ -132,6 +133,10 @@ public class SpecialTeams {
 		this.listEntry = listEntry;
 		this.kitsEntry = kitsEntry;
 
+		if (playerIndexEntry >= 0) {
+			rawPlayerIndex = readEntry(playerIndexEntry);
+			playerIndex = Afs.unpack(rawPlayerIndex);
+		}
 		rawNames = readEntry(namesEntry);
 		names = Afs.unpack(rawNames);
 		rawSquads = readEntry(squadsEntry);
@@ -272,7 +277,48 @@ public class SpecialTeams {
 		playerList.add(added);
 		playerById.put(pid, added);
 		modPlayers = true;
+		syncPlayerIndex();
 		return added;
+	}
+
+	/**
+	 * Keeps dt0f.img's player-ID index table (#1984 for Lib 2012, #1993 for Lib 2013) 1-to-1 with
+	 * the players table (#1985 / #1994). Without this, PES 2013 crashes when loading added players.
+	 */
+	private void syncPlayerIndex() {
+		if (playerIndexEntry < 0 || playerIndex == null) return;
+		int pay = EditFile.s32(players, 12);
+		int cnt = pay / EditFile.PLAYER_SIZE;
+		byte[] sub0 = new byte[cnt * 4];
+		for (int i = 0; i < cnt; i++) {
+			EditFile.put32(sub0, i * 4, EditFile.s32(players, HEAD + i * EditFile.PLAYER_SIZE));
+		}
+		byte[] sub1 = new byte[0];
+		int c = EditFile.s32(playerIndex, 0);
+		if (c >= 2) {
+			int o1 = EditFile.s32(playerIndex, 8 + 12);
+			int s1 = EditFile.s32(playerIndex, 8 + 12 + 4);
+			if (s1 > 0 && o1 >= 0 && o1 + s1 <= playerIndex.length) {
+				sub1 = new byte[s1];
+				System.arraycopy(playerIndex, o1, sub1, 0, s1);
+			}
+		}
+		int off0 = 32;
+		int off1 = ((off0 + sub0.length + 15) / 16) * 16;
+		int total = ((off1 + sub1.length + 15) / 16) * 16;
+		byte[] out = new byte[total];
+		EditFile.put32(out, 0, 2);
+		EditFile.put32(out, 4, 8);
+		EditFile.put32(out, 8, off0);
+		EditFile.put32(out, 12, sub0.length);
+		EditFile.put32(out, 16, -16);
+		EditFile.put32(out, 20, off1);
+		EditFile.put32(out, 24, sub1.length);
+		EditFile.put32(out, 28, -16);
+		System.arraycopy(sub0, 0, out, off0, sub0.length);
+		if (sub1.length > 0) System.arraycopy(sub1, 0, out, off1, sub1.length);
+		playerIndex = out;
+		modPlayerIndex = true;
 	}
 
 	// ---- dirty flags ----
@@ -283,7 +329,7 @@ public class SpecialTeams {
 	public void markKitsModified() { modKits = true; }
 
 	public boolean isModified() {
-		return modPlayers || modTactics || modNames || modSquads || modKits;
+		return modPlayerIndex || modPlayers || modTactics || modNames || modSquads || modKits;
 	}
 
 	public boolean canWrite() {
@@ -295,6 +341,12 @@ public class SpecialTeams {
 		List<File> written = new ArrayList<File>();
 		if (!isModified()) return written;
 		if (!canWrite()) throw new IOException("The game folder has no kitserver/afs2fs to write " + label + " changes to.");
+		if (modPlayerIndex && playerIndexEntry >= 0) {
+			File f = afs2fs.write(imgName, playerIndexEntry, filePrefix + "-pindex", Afs.repackLike(rawPlayerIndex, playerIndex));
+			rawPlayerIndex = Files.readAllBytes(f.toPath());
+			modPlayerIndex = false;
+			written.add(f);
+		}
 		if (modPlayers) {
 			File f = afs2fs.write(imgName, playersEntry, filePrefix + "-players", Afs.repackLike(rawPlayers, players));
 			rawPlayers = Files.readAllBytes(f.toPath());
@@ -342,6 +394,13 @@ public class SpecialTeams {
 		if (!isModified()) return written;
 		Afs afs = img();
 		File bak = imgBackupDir();
+		if (modPlayerIndex && playerIndexEntry >= 0) {
+			byte[] p = Afs.repackLike(rawPlayerIndex, playerIndex);
+			afs.writeEntry(playerIndexEntry, p, bak);
+			rawPlayerIndex = p;
+			modPlayerIndex = false;
+			written.add(playerIndexEntry);
+		}
 		if (modPlayers) {
 			byte[] p = Afs.repackLike(rawPlayers, players);
 			afs.writeEntry(playersEntry, p, bak);
@@ -381,6 +440,7 @@ public class SpecialTeams {
 	}
 
 	private int[] allEntries() {
+		if (playerIndexEntry >= 0) return new int[] { playerIndexEntry, playersEntry, tacticsEntry, namesEntry, squadsEntry, kitsEntry };
 		return new int[] { playersEntry, tacticsEntry, namesEntry, squadsEntry, kitsEntry };
 	}
 

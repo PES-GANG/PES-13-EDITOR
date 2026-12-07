@@ -1,5 +1,13 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.30
+- **Fixed in-game crash when playing with an imported Copa Libertadores team in DLC 6.0 (`dt0f.img`)**:
+  - Syncs the DLC 6.0 player-ID index table (`dt0f.img #1984` for Libertadores 2012, `#1993` for Libertadores 2013)
+    1-to-1 whenever new players are added to `#1985` / `#1994` (both on `afs2fs` and direct `dt0f.img` save, and
+    included in `Restore all`). Without updating `#1984` / `#1993`, PES 2013 crashed loading any added player.
+  - Pads WESYS-compressed entries in `Afs.pack()` to 16-byte multiples (matching Konami's original `.img` entries).
+  - Prefers unused player IDs in `50000..65534` (`< 65535`) when creating new player slots.
+
 ## 0.0.29
 - Fixed competition logo lookup for *Copa Libertadores 2012* / *Copa Libertadores 2013* headers in the Teams tab
   (was falling back to English League logo).

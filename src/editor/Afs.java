@@ -215,7 +215,8 @@ public class Afs {
 		}
 		d.end();
 		byte[] z = bo.toByteArray();
-		byte[] o = new byte[16 + z.length];
+		int len = ((16 + z.length + 15) / 16) * 16;
+		byte[] o = new byte[len];
 		o[0] = 0;
 		o[1] = 1;
 		o[2] = 1;

@@ -142,9 +142,12 @@ public class EditFile {
 		}
 	}
 
-	/** Returns an unused player ID (greater than every existing ID in EDIT.bin and Libertadores). */
+	/** Returns an unused player ID (preferring 50000..65534 so it fits u16 and stays above original DB IDs). */
 	public int nextFreePlayerId() {
-		int max = 50000;
+		for (int id = 50000; id < 65535; id++) {
+			if (!hasPlayerId(id)) return id;
+		}
+		int max = 65535;
 		for (int id : playerById.keySet()) if (id > max && id < 0x70000000) max = id;
 		for (SpecialTeams st : libertadoresList) {
 			for (int id : st.playerById.keySet()) if (id > max && id < 0x70000000) max = id;
