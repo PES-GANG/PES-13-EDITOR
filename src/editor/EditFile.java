@@ -40,6 +40,8 @@ public class EditFile {
 	public final Map<Integer, Player> playerById = new HashMap<Integer, Player>();
 	public final List<Team> teams = new ArrayList<Team>();
 	public final Map<Integer, Team> teamById = new HashMap<Integer, Team>();
+	/** Optional Copa Libertadores database loaded from dt04.img (entries 36, 38, 39, 40, 43). */
+	public SpecialTeams libertadores;
 
 	public static EditFile load(File f) throws IOException {
 		byte[] b = Files.readAllBytes(f.toPath());
@@ -102,6 +104,76 @@ public class EditFile {
 				return a.id - b.id;
 			}
 		});
+		attachLibertadores();
+	}
+
+	/** Loads Copa Libertadores teams from dt04.img in the game folder (silent no-op if unavailable). */
+	public boolean loadLibertadores(File game) {
+		if (game == null || !new File(new File(game, "img"), SpecialTeams.IMG).isFile()) {
+			libertadores = null;
+			detachLibertadores();
+			return false;
+		}
+		try {
+			libertadores = new SpecialTeams(game, this);
+			detachLibertadores();
+			attachLibertadores();
+			return true;
+		} catch (IOException e) {
+			libertadores = null;
+			detachLibertadores();
+			return false;
+		}
+	}
+
+	private void detachLibertadores() {
+		for (int i = teams.size() - 1; i >= 0; i--) {
+			Team t = teams.get(i);
+			if (t.isLibertadores()) {
+				teams.remove(i);
+				if (teamById.get(t.id) == t) teamById.remove(t.id);
+			}
+		}
+	}
+
+	private void attachLibertadores() {
+		if (libertadores == null) return;
+		for (Team t : libertadores.teams) {
+			teams.add(t);
+			if (!teamById.containsKey(t.id)) teamById.put(t.id, t);
+		}
+	}
+
+	/**
+	 * Ensures a player's 228-byte record exists in EDIT.bin (used when transferring a Libertadores-only
+	 * player into a regular EDIT.bin team). Returns null only if all 12,000 player slots are full.
+	 */
+	public Player ensurePlayer(Player src) {
+		int pid = src.getId();
+		Player existing = playerById.get(pid);
+		if (existing != null) return existing;
+		for (int i = 0; i < PLAYER_COUNT; i++) {
+			int adr = PLAYERS + i * PLAYER_SIZE;
+			if (s32(adr) == 0) {
+				System.arraycopy(src.buf(), src.adr, data, adr, PLAYER_SIZE);
+				Player added = new Player(this, i);
+				players.add(added);
+				playerById.put(pid, added);
+				setModified();
+				return added;
+			}
+		}
+		return null;
+	}
+
+	/** All players: EDIT.bin players plus Libertadores-only players (no duplicate IDs). */
+	public List<Player> allPlayers() {
+		if (libertadores == null) return players;
+		List<Player> r = new ArrayList<Player>(players);
+		for (Player p : libertadores.playerList) {
+			if (!playerById.containsKey(p.getId())) r.add(p);
+		}
+		return r;
 	}
 
 	private int findById(int base, int size, int id, boolean u16) {
@@ -117,8 +189,16 @@ public class EditFile {
 		modified = true;
 	}
 
-	public boolean isModified() {
+	public boolean isEditModified() {
 		return modified;
+	}
+
+	public boolean isLibertadoresModified() {
+		return libertadores != null && libertadores.isModified();
+	}
+
+	public boolean isModified() {
+		return modified || isLibertadoresModified();
 	}
 
 	/** Saves to the same or another file; encrypts like the original unless told otherwise. */
@@ -146,43 +226,75 @@ public class EditFile {
 	}
 
 	// ---- raw access ----
+	public static int u8(byte[] d, int a) {
+		return d[a] & 0xFF;
+	}
+
+	public static int u16(byte[] d, int a) {
+		return (d[a] & 0xFF) | ((d[a + 1] & 0xFF) << 8);
+	}
+
+	public static int s32(byte[] d, int a) {
+		return (d[a] & 0xFF) | ((d[a + 1] & 0xFF) << 8) | ((d[a + 2] & 0xFF) << 16)
+				| ((d[a + 3] & 0xFF) << 24);
+	}
+
+	public static void put8(byte[] d, int a, int v) {
+		d[a] = (byte) v;
+	}
+
+	public static void put16(byte[] d, int a, int v) {
+		d[a] = (byte) v;
+		d[a + 1] = (byte) (v >> 8);
+	}
+
+	public static void put32(byte[] d, int a, int v) {
+		for (int i = 0; i < 4; i++) d[a + i] = (byte) (v >> (8 * i));
+	}
+
+	public static String utf8(byte[] d, int a, int len) {
+		int n = 0;
+		while (n < len && d[a + n] != 0) n++;
+		return new String(d, a, n, StandardCharsets.UTF_8);
+	}
+
+	public static void putUtf8(byte[] d, int a, int len, String s) {
+		byte[] b = fitUtf8(s, len - 1);
+		Arrays.fill(d, a, a + len, (byte) 0);
+		System.arraycopy(b, 0, d, a, b.length);
+	}
+
 	public int u8(int a) {
-		return data[a] & 0xFF;
+		return u8(data, a);
 	}
 
 	public int u16(int a) {
-		return (data[a] & 0xFF) | ((data[a + 1] & 0xFF) << 8);
+		return u16(data, a);
 	}
 
 	public int s32(int a) {
-		return (data[a] & 0xFF) | ((data[a + 1] & 0xFF) << 8) | ((data[a + 2] & 0xFF) << 16)
-				| ((data[a + 3] & 0xFF) << 24);
+		return s32(data, a);
 	}
 
 	public void put8(int a, int v) {
-		data[a] = (byte) v;
+		put8(data, a, v);
 	}
 
 	public void put16(int a, int v) {
-		data[a] = (byte) v;
-		data[a + 1] = (byte) (v >> 8);
+		put16(data, a, v);
 	}
 
 	public void put32(int a, int v) {
-		for (int i = 0; i < 4; i++) data[a + i] = (byte) (v >> (8 * i));
+		put32(data, a, v);
 	}
 
 	public String utf8(int a, int len) {
-		int n = 0;
-		while (n < len && data[a + n] != 0) n++;
-		return new String(data, a, n, StandardCharsets.UTF_8);
+		return utf8(data, a, len);
 	}
 
 	/** Writes a zero-padded UTF-8 string, cut at a whole character so it fits in len-1 bytes. */
 	public void putUtf8(int a, int len, String s) {
-		byte[] b = fitUtf8(s, len - 1);
-		Arrays.fill(data, a, a + len, (byte) 0);
-		System.arraycopy(b, 0, data, a, b.length);
+		putUtf8(data, a, len, s);
 	}
 
 	public static byte[] fitUtf8(String s, int max) {
@@ -218,7 +330,7 @@ public class EditFile {
 			}
 		}
 		List<Player> r = new ArrayList<Player>();
-		for (Player p : players) {
+		for (Player p : allPlayers()) {
 			if (!used.contains(p.getId())) r.add(p);
 		}
 		return r;

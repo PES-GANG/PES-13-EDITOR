@@ -42,7 +42,7 @@ public class PlayerDialog extends JDialog {
 		super(owner, "Player: " + p.getName() + "  (ID " + p.getId() + ")", true);
 		this.p = p;
 		backup = new byte[EditFile.PLAYER_SIZE];
-		System.arraycopy(p.file.data, p.adr, backup, 0, backup.length);
+		System.arraycopy(p.buf(), p.adr, backup, 0, backup.length);
 
 		JTabbedPane tabs = new JTabbedPane();
 		tabs.addTab("General", general());
@@ -61,7 +61,7 @@ public class PlayerDialog extends JDialog {
 		JButton cancel = new JButton("Cancel");
 		cancel.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
-				System.arraycopy(backup, 0, p.file.data, p.adr, backup.length);
+				System.arraycopy(backup, 0, p.buf(), p.adr, backup.length);
 				dispose();
 			}
 		});

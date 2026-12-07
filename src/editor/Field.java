@@ -39,17 +39,25 @@ public class Field {
 	}
 
 	public int get(EditFile f, int base) {
+		return get(f.data, base);
+	}
+
+	public int get(byte[] d, int base) {
 		int a = base + offset;
 		int w;
-		if (width == 1) w = f.u8(a);
-		else if (width == 2) w = f.u16(a);
-		else w = f.s32(a);
+		if (width == 1) w = EditFile.u8(d, a);
+		else if (width == 2) w = EditFile.u16(d, a);
+		else w = EditFile.s32(d, a);
 		int raw = (w >>> shift) & mask();
 		if (signed4 && raw >= 8) raw -= 16;
 		return raw + add;
 	}
 
 	public void set(EditFile f, int base, int value) {
+		set(f.data, base, value);
+	}
+
+	public void set(byte[] d, int base, int value) {
 		if (value < min) value = min;
 		if (value > max) value = max;
 		int raw = value - add;
@@ -57,17 +65,17 @@ public class Field {
 		raw &= mask();
 		int a = base + offset;
 		if (width == 1) {
-			int w = f.u8(a);
+			int w = EditFile.u8(d, a);
 			w = (w & ~(mask() << shift)) | (raw << shift);
-			f.put8(a, w);
+			EditFile.put8(d, a, w);
 		} else if (width == 2) {
-			int w = f.u16(a);
+			int w = EditFile.u16(d, a);
 			w = (w & ~(mask() << shift)) | (raw << shift);
-			f.put16(a, w);
+			EditFile.put16(d, a, w);
 		} else {
-			int w = f.s32(a);
+			int w = EditFile.s32(d, a);
 			w = (w & ~(mask() << shift)) | (raw << shift);
-			f.put32(a, w);
+			EditFile.put32(d, a, w);
 		}
 	}
 

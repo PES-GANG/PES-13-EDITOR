@@ -1,75 +1,95 @@
 package editor;
 
-/** One used slot of the player table. */
+/** One used slot of the player table (in EDIT.bin or in dt04.img #36 for Copa Libertadores). */
 public class Player implements Comparable<Player> {
 	public final EditFile file;
-	public final int index;
-	public final int adr;
+	public final SpecialTeams special;
+	public int index;
+	public int adr;
 
 	public Player(EditFile file, int index) {
+		this(file, null, index, EditFile.PLAYERS + index * EditFile.PLAYER_SIZE);
+	}
+
+	public Player(EditFile file, SpecialTeams special, int index, int adr) {
 		this.file = file;
+		this.special = special;
 		this.index = index;
-		this.adr = EditFile.PLAYERS + index * EditFile.PLAYER_SIZE;
+		this.adr = adr;
+	}
+
+	public boolean isLibertadores() {
+		return special != null;
+	}
+
+	public byte[] buf() {
+		return special != null ? special.players : file.data;
+	}
+
+	public void markModified() {
+		if (special != null) special.markPlayersModified();
+		else if (file != null) file.setModified();
 	}
 
 	public int getId() {
-		return file.s32(adr);
+		return EditFile.s32(buf(), adr);
 	}
 
 	public String getName() {
-		return file.utf8(adr + 50, 46);
+		return EditFile.utf8(buf(), adr + 50, 46);
 	}
 
 	public void setName(String s) {
-		file.putUtf8(adr + 50, 46, s);
-		file.setModified();
+		EditFile.putUtf8(buf(), adr + 50, 46, s);
+		markModified();
 	}
 
 	public String getJapaneseName() {
-		return file.utf8(adr + 4, 46);
+		return EditFile.utf8(buf(), adr + 4, 46);
 	}
 
 	public void setJapaneseName(String s) {
-		file.putUtf8(adr + 4, 46, s);
-		file.setModified();
+		EditFile.putUtf8(buf(), adr + 4, 46, s);
+		markModified();
 	}
 
 	public String getShirtName() {
-		return file.utf8(adr + 96, 16);
+		return EditFile.utf8(buf(), adr + 96, 16);
 	}
 
 	public void setShirtName(String s) {
-		file.putUtf8(adr + 96, 16, s);
-		file.setModified();
+		EditFile.putUtf8(buf(), adr + 96, 16, s);
+		markModified();
 	}
 
 	public int get(String key) {
-		return PlayerFields.get(key).get(file, adr);
+		return PlayerFields.get(key).get(buf(), adr);
 	}
 
 	public void set(String key, int v) {
-		PlayerFields.get(key).set(file, adr, v);
-		file.setModified();
+		PlayerFields.get(key).set(buf(), adr, v);
+		markModified();
 	}
 
 	public int get(Field f) {
-		return f.get(file, adr);
+		return f.get(buf(), adr);
 	}
 
 	public void set(Field f, int v) {
-		f.set(file, adr, v);
-		file.setModified();
+		f.set(buf(), adr, v);
+		markModified();
 	}
 
 	public boolean bit(int rel, int bit) {
-		return ((file.u8(adr + rel) >> bit) & 1) == 1;
+		return ((EditFile.u8(buf(), adr + rel) >> bit) & 1) == 1;
 	}
 
 	public void setBit(int rel, int bit, boolean on) {
-		int v = file.u8(adr + rel);
+		byte[] d = buf();
+		int v = EditFile.u8(d, adr + rel);
 		v = on ? (v | (1 << bit)) : (v & ~(1 << bit));
-		file.put8(adr + rel, v);
-		file.setModified();
+		EditFile.put8(d, adr + rel, v);
+		markModified();
 	}
 
 	public boolean canPlay(int pos) {

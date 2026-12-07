@@ -75,17 +75,18 @@ public class SpecialTeamsDialog {
 		final JLabel where = new JLabel();
 		final Runnable showWhere = new Runnable() {
 			public void run() {
-				File ov = st.override();
-				where.setText(ov != null ? "Names read from afs2fs: " + ov.getPath() : "Names read from img\\dt04.img entry 39");
+				int ov = st.overrideCount();
+				where.setText(ov > 0 ? ov + " of 5 Libertadores dt04.img entries overridden in afs2fs"
+						: "Reading original img\\dt04.img entries 36, 38, 39, 40, 43");
 			}
 		};
 		showWhere.run();
-		JLabel note = new JLabel("<html><body style='width:620px'><b>Why these teams are here.</b> The licensed Copa Libertadores teams "
-				+ "(and Arsenal) are not in the EDIT.bin: the game keeps them apart in <tt>img\\dt04.img</tt> (team list in entry 42, "
-				+ "names in entry 39, squads and tactics in entries 40 and 43). The generic teams of the EDIT.bin group "
-				+ "<i>Other Latin American teams</i> (TERZAMOC, CHEQUEBERO...) are different teams. Name changes are written as an "
-				+ "afs2fs file (with a backup), never into the .img; Restore takes it away. Names are set for every language with "
-				+ "Latin letters.</body></html>");
+		JLabel note = new JLabel("<html><body style='width:620px'><b>Copa Libertadores teams (dt04.img).</b> The 38 licensed Copa Libertadores teams "
+				+ "(and Arsenal) are stored apart from EDIT.bin in <tt>img\\dt04.img</tt> (players in #36, tactics in #38, names in #39, "
+				+ "squads in #40, team list in #42, kits in #43). When the game folder is set, the editor now loads them directly in the "
+				+ "<b>Teams</b> and <b>Transfers</b> tabs (under <i>Copa Libertadores</i>) so you can edit names, squads, players, kits, "
+				+ "emblems and tactics freely and save with <b>File &gt; Save</b> (via kitserver afs2fs, never modifying the .img). "
+				+ "Use <b>Restore all</b> here to revert all Libertadores afs2fs overrides back to the original dt04.img.</body></html>");
 		note.setBorder(BorderFactory.createEmptyBorder(4, 4, 8, 4));
 		JButton save = new JButton("Save names");
 		save.setEnabled(st.canWrite());
@@ -101,12 +102,14 @@ public class SpecialTeamsDialog {
 				}
 			}
 		});
-		JButton restore = new JButton("Restore");
+		JButton restore = new JButton("Restore all");
 		restore.setEnabled(st.canWrite());
 		restore.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				try {
-					st.restore();
+					java.util.List<File> fs = st.restoreAll();
+					JOptionPane.showMessageDialog(d, fs.isEmpty() ? "No Libertadores afs2fs overrides to restore."
+							: "Restored " + fs.size() + " dt04.img override(s).");
 					d.dispose();
 					show(ed);
 				} catch (Exception x) {

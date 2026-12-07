@@ -285,6 +285,7 @@ public class Editor extends JFrame {
 	public void open(File f) {
 		try {
 			file = EditFile.load(f);
+			boolean hasLib = file.loadLibertadores(gameFolder(false));
 			config.setProperty("lastFolder", f.getParent() == null ? "." : f.getParent());
 			config.setProperty("lastEditFile", f.getPath());
 			saveConfig();
@@ -292,8 +293,11 @@ public class Editor extends JFrame {
 			transferPanel.setFile(file);
 			cupPanel.setFile(file);
 			tabs.setEnabled(true);
-			status.setText(" " + f.getPath() + "   " + file.players.size() + " players, " + file.teams.size()
-					+ " teams" + (file.wasEncrypted ? "" : "   (file was not encrypted)"));
+			int libTeams = hasLib ? file.libertadores.teams.size() : 0;
+			int libPlayers = hasLib ? file.libertadores.playerList.size() : 0;
+			status.setText(" " + f.getPath() + "   " + file.players.size() + " players, " + (file.teams.size() - libTeams)
+					+ " teams" + (hasLib ? " + " + libTeams + " Copa Libertadores (" + libPlayers + " players)" : "")
+					+ (file.wasEncrypted ? "" : "   (file was not encrypted)"));
 			updateTitle();
 		} catch (Exception e) {
 			JOptionPane.showMessageDialog(this, "Could not open " + f.getName() + ":\n" + e.getMessage(), "Error",
@@ -313,8 +317,18 @@ public class Editor extends JFrame {
 			return;
 		}
 		try {
-			file.save(dest, true);
-			status.setText(" Saved " + dest.getPath() + " (a backup .bak-<date> of the old file was made first).");
+			boolean saveEdit = file.isEditModified() || !dest.equals(file.file) || !file.isLibertadoresModified();
+			if (saveEdit) file.save(dest, true);
+			StringBuilder msg = new StringBuilder();
+			if (saveEdit) msg.append(" Saved ").append(dest.getPath()).append(" (backup .bak-<date> made first).");
+			if (file.isLibertadoresModified()) {
+				java.util.List<File> libSaved = file.libertadores.saveAll();
+				if (!libSaved.isEmpty()) {
+					msg.append(msg.length() > 0 ? "  " : " ").append("Copa Libertadores: saved ")
+							.append(libSaved.size()).append(" dt04.img file(s) via afs2fs.");
+				}
+			}
+			status.setText(msg.toString());
 			updateTitle();
 		} catch (IOException e) {
 			JOptionPane.showMessageDialog(this, "Could not save:\n" + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
@@ -435,8 +449,10 @@ public class Editor extends JFrame {
 			});
 		}
 		if (refreshPanels && file != null) {
+			file.loadLibertadores(folder);
 			teamPanel.reloadLeagues();
 			teamPanel.refresh();
+			transferPanel.setFile(file);
 			cupPanel.refresh();
 		}
 		return true;

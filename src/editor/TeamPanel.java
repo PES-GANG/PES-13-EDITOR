@@ -300,7 +300,9 @@ public class TeamPanel extends JPanel {
 			shortName.setText(t.getShortName());
 			name.setEnabled(t.nameAdr >= 0);
 			shortName.setEnabled(t.nameAdr >= 0);
-			info.setText("  Team ID " + t.id + "   players " + t.size() + "/32"
+			info.setText("  Team ID " + t.id
+					+ (t.isLibertadores() ? "  [Copa Libertadores · dt04.img]" : "")
+					+ "   players " + t.size() + "/32"
 					+ (t.hasKits() ? "   kit texture base " + t.getKitTextureBase() : "   (no kit record)"));
 			if (t.nameAdr >= 0) colours.add(colourRow("Supporters", 3, -1, false));
 			if (t.hasKits()) {
@@ -352,6 +354,7 @@ public class TeamPanel extends JPanel {
 		if (kit < 0) current.setSupporterColor(i, c);
 		else if (shorts) current.setShortsColor(kit, i, c);
 		else current.setShirtColor(kit, i, c);
+		ed().changed();
 	}
 
 	private void applyNames() {
@@ -361,6 +364,7 @@ public class TeamPanel extends JPanel {
 		String s = shortName.getText().trim();
 		if (!s.equals(current.getShortName())) current.setShortName(s);
 		list.repaint();
+		ed().changed();
 	}
 
 	private void editLanguages() {
@@ -384,6 +388,7 @@ public class TeamPanel extends JPanel {
 			}
 			show(current);
 			list.repaint();
+			ed().changed();
 		}
 	}
 
@@ -391,7 +396,10 @@ public class TeamPanel extends JPanel {
 		int r = squad.getSelectedRow();
 		if (r < 0) return;
 		Player p = squadModel.getPlayer(r);
-		if (PlayerDialog.edit(owner, p)) show(current);
+		if (PlayerDialog.edit(owner, p)) {
+			show(current);
+			ed().changed();
+		}
 	}
 
 	private void move(int d) {
@@ -403,6 +411,7 @@ public class TeamPanel extends JPanel {
 		current.swapSlots(slot, other);
 		squadModel.showTeam(current, null);
 		squad.getSelectionModel().setSelectionInterval(r + d, r + d);
+		ed().changed();
 	}
 
 	public void reloadLeagues() {
@@ -741,7 +750,15 @@ public class TeamPanel extends JPanel {
 		}
 		EmblemPack ep = ed().emblems();
 		boolean toPack = false;
-		if (ep != null && ep.afs2fs.available()) {
+		if (current.isLibertadores()) {
+			if (ep == null || !ep.afs2fs.available()) {
+				JOptionPane.showMessageDialog(owner, "Copa Libertadores emblems are stored in the game emblem pack (dt04.img #77).\n"
+						+ "Install kitserver (Tools > Kitserver) so the editor can write the replacement via afs2fs.",
+						"Import emblem", JOptionPane.WARNING_MESSAGE);
+				return;
+			}
+			toPack = true;
+		} else if (ep != null && ep.afs2fs.available()) {
 			Object[] opts = { "EDIT.bin (edited emblem)", "Game emblem pack (" + ep.img + " #" + ep.entry + ", afs2fs)", "Cancel" };
 			int r = JOptionPane.showOptionDialog(owner, "Where should the new emblem of " + current.getName() + " go?\n\n"
 					+ "EDIT.bin: like option files; saved with File > Save.\n"

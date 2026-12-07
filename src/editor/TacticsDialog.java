@@ -247,6 +247,13 @@ public class TacticsDialog extends JDialog {
 				reload();
 			}
 		});
+		if (tac.isCompact()) {
+			copyCombo.setEnabled(false);
+			toAll.setEnabled(false);
+			markCombo.setEnabled(false);
+			copyCombo.setToolTipText("Copa Libertadores tactics (dt04.img #38) store a single formation.");
+			markCombo.setToolTipText("Not stored in the compact dt04.img #38 tactics format.");
+		}
 		buttons.add(swap);
 		buttons.add(copy);
 		buttons.add(new JLabel("  Formation"));

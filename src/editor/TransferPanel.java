@@ -97,8 +97,9 @@ public class TransferPanel extends JPanel {
 				model.showList(fa, filter.getText());
 				count.setText(" " + fa.size() + " free agents");
 			} else {
-				model.showList(file.players, filter.getText());
-				count.setText(" " + file.players.size() + " players");
+				List<Player> all = file.allPlayers();
+				model.showList(all, filter.getText());
+				count.setText(" " + all.size() + " players");
 			}
 		}
 

@@ -1,5 +1,18 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.22
+- **Copa Libertadores teams as first-class teams**: when the game folder is set, all 38 licensed Copa Libertadores
+  teams (Boca Juniors, Universidad de Chile, Peñarol, Nacional, Olimpia, Arsenal, etc.) and their 943 players are
+  loaded directly from `img\dt04.img` (entries #36 players, #38 tactics, #39 names, #40 squads, #43 kits) and shown
+  in the **Teams** tab (under the *Copa Libertadores* group) and **Transfers** tab just like regular EDIT.bin teams.
+- **Full editing & saving**: edit team names (all 20 languages), short names, supporter & kit colours, squad order,
+  shirt numbers, player stats/abilities/appearance, transfers (both ways between EDIT.bin and Libertadores, keeping
+  dt04.img #36 sorted by player ID), formation & tactics (compact 132-byte format in dt04.img #38), emblems (dt04.img
+  #77 via afs2fs), game kits (dt0c.img bases 218–255) and GDB kits/faces, plus `.pes13team` / `.pes13player` export
+  and import.
+- **File > Save** writes only the modified Libertadores dt04.img entries through kitserver afs2fs (never rewriting
+  `dt04.img`, with automatic backups); **Tools > Copa Libertadores teams** can restore all 5 afs2fs overrides.
+
 ## 0.0.21
 - **Kitserver comes inside the editor**: Kitserver 13.4.0.0 (juce, Robbie, jminhano; redistributed unmodified under
   its license, see `resources/kitserver/doc/license.txt`) is bundled in the jar (`resources/kitserver`, copied by the

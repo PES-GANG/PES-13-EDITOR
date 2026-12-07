@@ -19,7 +19,7 @@ import java.util.Set;
  * PES 2013 keeps the real league table inside the game, not in EDIT.bin; this list only orders the editor.
  */
 public class Leagues {
-	public static final String OTHER = "Other teams";
+	public static final String OTHER = "Other teams", LIBERTADORES = "Copa Libertadores";
 	public final Map<String, List<Integer>> groups = new LinkedHashMap<String, List<Integer>>();
 	public String source = "built-in";
 	/** Group name -> name of the game's own group (GAME_GROUPS), when the group is one of the game's leagues. */
@@ -209,20 +209,29 @@ public class Leagues {
 	public Map<String, List<Team>> arrange(EditFile f) {
 		Map<String, List<Team>> out = new LinkedHashMap<String, List<Team>>();
 		Set<Integer> placed = new HashSet<Integer>();
+		boolean libPlaced = false;
 		for (Map.Entry<String, List<Integer>> g : groups.entrySet()) {
 			List<Team> ts = new ArrayList<Team>();
 			for (int id : g.getValue()) {
 				Team t = f.teamById.get(id);
-				if (t != null && !placed.contains(id)) {
+				if (t != null && !t.isLibertadores() && !placed.contains(id)) {
 					ts.add(t);
 					placed.add(id);
 				}
 			}
 			if (!ts.isEmpty()) out.put(g.getKey(), ts);
+			if (!libPlaced && "Other Latin American teams".equalsIgnoreCase(gameName(g.getKey()))
+					&& f.libertadores != null && !f.libertadores.teams.isEmpty()) {
+				out.put(LIBERTADORES, new ArrayList<Team>(f.libertadores.teams));
+				libPlaced = true;
+			}
+		}
+		if (!libPlaced && f.libertadores != null && !f.libertadores.teams.isEmpty()) {
+			out.put(LIBERTADORES, new ArrayList<Team>(f.libertadores.teams));
 		}
 		List<Team> rest = new ArrayList<Team>();
 		for (Team t : f.teams) {
-			if (!placed.contains(t.id)) rest.add(t);
+			if (!t.isLibertadores() && !placed.contains(t.id)) rest.add(t);
 		}
 		if (!rest.isEmpty()) out.put(OTHER, rest);
 		return out;

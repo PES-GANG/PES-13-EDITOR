@@ -31,7 +31,7 @@ public class TeamIO {
 	public static void exportPlayer(Player p, Gdb gdb, File dest) throws IOException {
 		Map<String, byte[]> e = new LinkedHashMap<String, byte[]>();
 		e.put("info.txt", ("PES Editor 2013 AIo player\nname=" + p.getName() + "\nid=" + p.getId() + "\n").getBytes(StandardCharsets.UTF_8));
-		e.put("player.bin", slice(p.file.data, p.adr, EditFile.PLAYER_SIZE));
+		e.put("player.bin", slice(p.buf(), p.adr, EditFile.PLAYER_SIZE));
 		addFace(e, "", p.getId(), gdb);
 		writeZip(dest, e);
 	}
@@ -43,16 +43,17 @@ public class TeamIO {
 		if (rec == null || rec.length != EditFile.PLAYER_SIZE) throw new IOException("Not a PES 2013 player file.");
 		copyPlayerRecord(rec, into);
 		String face = putFace(e, "", into.getId(), gdb);
-		into.file.setModified();
+		into.markModified();
 		return into.getName() + " imported" + face + ".";
 	}
 
 	static void copyPlayerRecord(byte[] rec, Player into) {
-		byte[] d = into.file.data;
+		byte[] d = into.buf();
 		int id = into.getId();
 		System.arraycopy(rec, 0, d, into.adr, EditFile.PLAYER_SIZE);
-		into.file.put32(into.adr, id);
-		into.file.put32(into.adr + 112, id);
+		EditFile.put32(d, into.adr, id);
+		EditFile.put32(d, into.adr + 112, id);
+		into.markModified();
 	}
 
 	private static void addFace(Map<String, byte[]> e, String prefix, int pid, Gdb gdb) throws IOException {
@@ -94,14 +95,17 @@ public class TeamIO {
 		EditFile f = t.file;
 		Map<String, byte[]> e = new LinkedHashMap<String, byte[]>();
 		StringBuilder info = new StringBuilder("PES Editor 2013 AIo team\nname=" + t.getName() + "\nid=" + t.id + "\n");
-		if (t.nameAdr >= 0) e.put("names.bin", slice(f.data, t.nameAdr, EditFile.TEAM_NAMES_SIZE));
-		e.put("squad.bin", slice(f.data, t.squadAdr, EditFile.SQUAD_SIZE));
-		if (t.kitAdr >= 0) e.put("kits.bin", slice(f.data, t.kitAdr, EditFile.KIT_SIZE));
-		if (t.tacticsAdr >= 0) e.put("tactics.bin", slice(f.data, t.tacticsAdr, EditFile.TACTICS_SIZE));
+		if (t.nameAdr >= 0) e.put("names.bin", slice(t.nameBuf(), t.nameAdr, EditFile.TEAM_NAMES_SIZE));
+		e.put("squad.bin", slice(t.squadBuf(), t.squadAdr, EditFile.SQUAD_SIZE));
+		if (t.kitAdr >= 0) e.put("kits.bin", slice(t.kitBuf(), t.kitAdr, EditFile.KIT_SIZE));
+		if (t.tacticsAdr >= 0) {
+			if (t.isLibertadores()) e.put("tactics132.bin", slice(t.tacticsBuf(), t.tacticsAdr, SpecialTeams.TACTICS_SIZE));
+			else e.put("tactics.bin", slice(t.tacticsBuf(), t.tacticsAdr, EditFile.TACTICS_SIZE));
+		}
 		for (int i = 0; i < EditFile.SQUAD_MAX; i++) {
 			Player p = t.player(i);
 			if (p == null) continue;
-			e.put("players/" + i + ".bin", slice(f.data, p.adr, EditFile.PLAYER_SIZE));
+			e.put("players/" + i + ".bin", slice(p.buf(), p.adr, EditFile.PLAYER_SIZE));
 			addFace(e, "players/" + i + "/", p.getId(), gdb);
 			info.append("player").append(i).append('=').append(p.getName()).append('\n');
 		}
@@ -170,20 +174,26 @@ public class TeamIO {
 		}
 		for (int k = 0; k < slots.size(); k++) {
 			Player p = targets.get(k);
+			if (t.isLibertadores()) p = t.special.ensurePlayer(p);
+			else if (p.isLibertadores()) p = f.ensurePlayer(p);
+			targets.set(k, p);
 			copyPlayerRecord(e.get("players/" + slots.get(k) + ".bin"), p);
 			putFace(e, "players/" + slots.get(k) + "/", p.getId(), gdb);
 		}
+		byte[] sqBuf = t.squadBuf();
 		for (int i = 0; i < EditFile.SQUAD_MAX; i++) {
 			int pid = i < targets.size() ? targets.get(i).getId() : 0;
-			f.put32(t.squadAdr + 4 + 4 * i, pid);
+			EditFile.put32(sqBuf, t.squadAdr + 4 + 4 * i, pid);
 			int num = i < slots.size() ? squad[132 + slots.get(i)] & 0xFF : 0;
-			f.put8(t.squadAdr + 132 + i, num);
+			EditFile.put8(sqBuf, t.squadAdr + 132 + i, num);
 		}
+		t.markSquadModified();
 		if (names && t.nameAdr >= 0 && e.get("names.bin") != null) {
-			copyExcept(e.get("names.bin"), f.data, t.nameAdr, new int[][] { { 1444, 4 }, { 1456, 4 } });
+			copyExcept(e.get("names.bin"), t.nameBuf(), t.nameAdr, new int[][] { { 1444, 4 }, { 1456, 4 } });
+			t.markNameModified();
 		}
 		byte[] emb = e.get("emblem.bin");
-		if (names && t.nameAdr >= 0 && emb != null && emb.length == EditEmblems.BYTES) {
+		if (names && !t.isLibertadores() && t.nameAdr >= 0 && emb != null && emb.length == EditEmblems.BYTES) {
 			EditEmblems ee = new EditEmblems(f);
 			int s = ee.slotOf(t);
 			if (s < 0 || ee.users(s).size() > 1) s = ee.freeSlot();
@@ -193,10 +203,23 @@ public class TeamIO {
 			}
 		}
 		if (kits && t.kitAdr >= 0 && e.get("kits.bin") != null) {
-			copyExcept(e.get("kits.bin"), f.data, t.kitAdr, new int[][] { { 0, 4 } });
+			copyExcept(e.get("kits.bin"), t.kitBuf(), t.kitAdr, new int[][] { { 0, 4 } });
+			t.markKitModified();
 		}
-		if (tactics && t.tacticsAdr >= 0 && e.get("tactics.bin") != null) {
-			copyExcept(e.get("tactics.bin"), f.data, t.tacticsAdr, new int[][] { { 0, 2 } });
+		if (tactics && t.tacticsAdr >= 0) {
+			byte[] tac2756 = e.get("tactics.bin");
+			byte[] tac132 = e.get("tactics132.bin");
+			if (!t.isLibertadores() && tac2756 != null && tac2756.length == EditFile.TACTICS_SIZE) {
+				copyExcept(tac2756, t.tacticsBuf(), t.tacticsAdr, new int[][] { { 0, 2 } });
+				t.markTacticsModified();
+			} else if (t.isLibertadores() && tac132 != null && tac132.length == SpecialTeams.TACTICS_SIZE) {
+				copyExcept(tac132, t.tacticsBuf(), t.tacticsAdr, new int[][] { { 0, 2 } });
+				t.markTacticsModified();
+			} else if (t.isLibertadores() && tac2756 != null && tac2756.length == EditFile.TACTICS_SIZE) {
+				importTactics2756IntoCompact(tac2756, new Tactics(t));
+			} else if (!t.isLibertadores() && tac132 != null && tac132.length == SpecialTeams.TACTICS_SIZE) {
+				importTactics132IntoFull(tac132, new Tactics(t));
+			}
 		}
 		String kitNote = "";
 		if (gdb != null && kits) {
@@ -219,9 +242,31 @@ public class TeamIO {
 				kitNote = "\nGDB kits copied to " + kd.getPath();
 			}
 		}
-		f.setModified();
 		return slots.size() + " players imported into " + t.getName()
 				+ (fromFree > 0 ? " (" + fromFree + " of them in free agents' records)" : "") + "." + kitNote;
+	}
+
+	private static void importTactics2756IntoCompact(byte[] src, Tactics dst) {
+		for (int k = 0; k < 7; k++) dst.setSetPiece(k, src[Tactics.SET_PIECES + k] & 0xFF);
+		int b = Tactics.BLOCK;
+		for (int i = 1; i <= 10; i++) dst.setPosition(i, src[b + Tactics.POS + 2 * (i - 1)] & 0xFF, src[b + Tactics.POS + 2 * (i - 1) + 1] & 0xFF);
+		for (int i = 0; i <= 10; i++) {
+			dst.setRole(i, src[b + Tactics.ROLE + i] & 0xFF);
+			dst.setArrows(i, src[b + Tactics.ARROWS + i] & 0xFF);
+			dst.setEmphasis(i, src[b + Tactics.EMPHASIS + i] & 0xFF);
+		}
+		for (int s = 0; s < 7; s++) dst.setSlider(s, src[b + Tactics.SLIDERS + s] & 0xFF);
+	}
+
+	private static void importTactics132IntoFull(byte[] src, Tactics dst) {
+		for (int k = 0; k < 7; k++) dst.setSetPiece(k, src[Tactics.C_SET_PIECES + k] & 0xFF);
+		for (int i = 1; i <= 10; i++) dst.setPosition(i, src[Tactics.C_DEPTH + (i - 1)] & 0xFF, src[Tactics.C_ACROSS + (i - 1)] & 0xFF);
+		for (int i = 0; i <= 10; i++) {
+			dst.setRole(i, src[Tactics.C_ROLE + i] & 0xFF);
+			dst.setArrows(i, src[Tactics.C_ARROWS + i] & 0xFF);
+			dst.setEmphasis(i, src[Tactics.C_EMPHASIS + i] & 0xFF);
+		}
+		for (int s = 0; s < 7; s++) dst.setSlider(s, src[Tactics.C_SLIDERS + s] & 0xFF);
 	}
 
 	private static String safe(String s) {
@@ -262,7 +307,6 @@ public class TeamIO {
 			}
 			t.remove(p);
 		}
-		f.setModified();
 	}
 
 	// ---------------------------------------------------------------- zip

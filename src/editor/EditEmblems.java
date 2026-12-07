@@ -27,11 +27,12 @@ public class EditEmblems {
 
 	// ---- team reference ----
 	public int ref(Team t) {
-		return t.nameAdr < 0 ? t.id : f.u16(t.nameAdr + 1446);
+		return t.nameAdr < 0 ? t.id : EditFile.u16(t.nameBuf(), t.nameAdr + 1446);
 	}
 
 	/** Edited emblem slot of a team, or -1 when it uses a game emblem. */
 	public int slotOf(Team t) {
+		if (t.isLibertadores()) return -1;
 		int r = ref(t);
 		return r != 0xFFFF && (r & FLAG) != 0 && (r & 0x7FFF) < SLOTS ? r & 0x7FFF : -1;
 	}
@@ -40,14 +41,14 @@ public class EditEmblems {
 	public int gameEmblemOf(Team t) {
 		int r = ref(t);
 		if (r == 0xFFFF || r == 0) return t.id;
-		if ((r & FLAG) != 0) return (r & 0x7FFF) < SLOTS ? -1 : t.id;
+		if (!t.isLibertadores() && (r & FLAG) != 0) return (r & 0x7FFF) < SLOTS ? -1 : t.id;
 		return r;
 	}
 
 	public void setRef(Team t, int v) {
 		if (t.nameAdr < 0) return;
-		f.put16(t.nameAdr + 1446, v);
-		f.setModified();
+		EditFile.put16(t.nameBuf(), t.nameAdr + 1446, v);
+		t.markNameModified();
 	}
 
 	// ---- pixels ----

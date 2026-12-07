@@ -23,19 +23,29 @@ public class Tactics {
 	/** x across the pitch (0 = left touchline, 100 = right) and depth (0 = own goal line, ~50 = halfway). */
 	public static final int WIDTH = 100, DEPTH = 50;
 
+	/** Compact dt04.img (#30 / #38) 132-byte tactics record offsets. */
+	public static final int C_SET_PIECES = 2, C_SLIDERS = 56, C_ROLE = 79, C_DEPTH = 90, C_ACROSS = 100,
+			C_ARROWS = 110, C_EMPHASIS = 121;
+
 	public final Team team;
-	private final EditFile f;
+	private final byte[] buf;
+	private final boolean compact;
 	private final int adr;
 	private int copy;
 
 	public Tactics(Team t) {
 		team = t;
-		f = t.file;
+		buf = t.tacticsBuf();
+		compact = t.isLibertadores();
 		adr = t.tacticsAdr;
 	}
 
 	public boolean exists() {
 		return adr >= 0;
+	}
+
+	public boolean isCompact() {
+		return compact;
 	}
 
 	private int b(int k) {
@@ -44,7 +54,7 @@ public class Tactics {
 
 	/** Which of the four formation blocks is read and written (0 = the one in use). */
 	public void setCopy(int k) {
-		copy = Math.max(0, Math.min(BLOCKS - 1, k));
+		copy = compact ? 0 : Math.max(0, Math.min(BLOCKS - 1, k));
 	}
 
 	public int getCopy() {
@@ -53,12 +63,13 @@ public class Tactics {
 
 	/** True when the first 90 bytes (formation) and the sliders of the four blocks are equal. */
 	public boolean copiesEqual() {
+		if (compact) return true;
 		for (int k = 1; k < BLOCKS; k++) {
 			for (int i = 0; i < 90; i++) {
-				if (f.data[b(0) + i] != f.data[b(k) + i]) return false;
+				if (buf[b(0) + i] != buf[b(k) + i]) return false;
 			}
 			for (int i = SLIDERS; i < SLIDERS + 7; i++) {
-				if (f.data[b(0) + i] != f.data[b(k) + i]) return false;
+				if (buf[b(0) + i] != buf[b(k) + i]) return false;
 			}
 		}
 		return true;
@@ -66,42 +77,56 @@ public class Tactics {
 
 	/** Copies the formation part of the current block to the other three. */
 	public void copyToOtherCopies() {
+		if (compact) return;
 		for (int k = 0; k < BLOCKS; k++) {
 			if (k == copy) continue;
-			System.arraycopy(f.data, b(copy) + POS, f.data, b(k) + POS, MARK + 11 - POS);
-			System.arraycopy(f.data, b(copy) + SLIDERS, f.data, b(k) + SLIDERS, 7);
+			System.arraycopy(buf, b(copy) + POS, buf, b(k) + POS, MARK + 11 - POS);
+			System.arraycopy(buf, b(copy) + SLIDERS, buf, b(k) + SLIDERS, 7);
 		}
-		f.setModified();
+		team.markTacticsModified();
 	}
 
 	private void putAll(int rel, int v) {
-		f.put8(b(copy) + rel, v);
-		f.setModified();
+		EditFile.put8(buf, b(copy) + rel, v);
+		team.markTacticsModified();
 	}
 
 	// ---- positions (index 1..10; 0 is the goalkeeper, always at the goal) ----
 	public int depth(int i) {
-		return i == 0 ? 0 : f.u8(b(copy) + POS + 2 * (i - 1));
+		if (i == 0) return 0;
+		return compact ? EditFile.u8(buf, adr + C_DEPTH + (i - 1)) : EditFile.u8(buf, b(copy) + POS + 2 * (i - 1));
 	}
 
 	public int across(int i) {
-		return i == 0 ? WIDTH / 2 : f.u8(b(copy) + POS + 2 * (i - 1) + 1);
+		if (i == 0) return WIDTH / 2;
+		return compact ? EditFile.u8(buf, adr + C_ACROSS + (i - 1)) : EditFile.u8(buf, b(copy) + POS + 2 * (i - 1) + 1);
 	}
 
 	public void setPosition(int i, int depth, int across) {
 		if (i == 0) return;
 		depth = Math.max(2, Math.min(DEPTH - 2, depth));
 		across = Math.max(2, Math.min(WIDTH - 2, across));
-		putAll(POS + 2 * (i - 1), depth);
-		putAll(POS + 2 * (i - 1) + 1, across);
+		if (compact) {
+			EditFile.put8(buf, adr + C_DEPTH + (i - 1), depth);
+			EditFile.put8(buf, adr + C_ACROSS + (i - 1), across);
+			team.markTacticsModified();
+		} else {
+			putAll(POS + 2 * (i - 1), depth);
+			putAll(POS + 2 * (i - 1) + 1, across);
+		}
 	}
 
 	public int role(int i) {
-		return f.u8(b(copy) + ROLE + i);
+		return compact ? EditFile.u8(buf, adr + C_ROLE + i) : EditFile.u8(buf, b(copy) + ROLE + i);
 	}
 
 	public void setRole(int i, int code) {
-		putAll(ROLE + i, code);
+		if (compact) {
+			EditFile.put8(buf, adr + C_ROLE + i, code);
+			team.markTacticsModified();
+		} else {
+			putAll(ROLE + i, code);
+		}
 	}
 
 	/** Position (0 GK .. 13 CF, as in PlayerFields.POSITIONS) of a role code. */
@@ -190,54 +215,81 @@ public class Tactics {
 
 	// ---- per player ----
 	public int arrows(int i) {
-		return f.u8(b(copy) + ARROWS + i);
+		return compact ? EditFile.u8(buf, adr + C_ARROWS + i) : EditFile.u8(buf, b(copy) + ARROWS + i);
 	}
 
 	public void setArrows(int i, int v) {
-		putAll(ARROWS + i, v);
+		if (compact) {
+			EditFile.put8(buf, adr + C_ARROWS + i, v);
+			team.markTacticsModified();
+		} else {
+			putAll(ARROWS + i, v);
+		}
 	}
 
 	public int emphasis(int i) {
-		return f.u8(b(copy) + EMPHASIS + i);
+		return compact ? EditFile.u8(buf, adr + C_EMPHASIS + i) : EditFile.u8(buf, b(copy) + EMPHASIS + i);
 	}
 
 	public void setEmphasis(int i, int v) {
-		putAll(EMPHASIS + i, v);
+		if (compact) {
+			EditFile.put8(buf, adr + C_EMPHASIS + i, v);
+			team.markTacticsModified();
+		} else {
+			putAll(EMPHASIS + i, v);
+		}
 	}
 
 	/** Marking target (another formation index), or 255 for none. */
 	public int marking(int i) {
-		return f.u8(b(copy) + MARK + i);
+		return compact ? 255 : EditFile.u8(buf, b(copy) + MARK + i);
 	}
 
 	public void setMarking(int i, int v) {
-		putAll(MARK + i, v);
+		if (!compact) putAll(MARK + i, v);
 	}
 
 	// ---- team ----
 	public int slider(int s) {
-		return f.u8(b(copy) + SLIDERS + s);
+		return compact ? EditFile.u8(buf, adr + C_SLIDERS + s) : EditFile.u8(buf, b(copy) + SLIDERS + s);
 	}
 
 	public void setSlider(int s, int v) {
-		putAll(SLIDERS + s, Math.max(0, Math.min(100, v)));
+		int cl = Math.max(0, Math.min(100, v));
+		if (compact) {
+			EditFile.put8(buf, adr + C_SLIDERS + s, cl);
+			team.markTacticsModified();
+		} else {
+			putAll(SLIDERS + s, cl);
+		}
 	}
 
 	/** Squad slot (0-based) of a set-piece taker or the captain. */
 	public int setPiece(int k) {
-		return f.u8(adr + SET_PIECES + k);
+		return compact ? EditFile.u8(buf, adr + C_SET_PIECES + k) : EditFile.u8(buf, adr + SET_PIECES + k);
 	}
 
 	public void setSetPiece(int k, int slot) {
-		f.put8(adr + SET_PIECES + k, slot);
-		f.setModified();
+		EditFile.put8(buf, adr + (compact ? C_SET_PIECES : SET_PIECES) + k, slot);
+		team.markTacticsModified();
 	}
 
 	/** Copies the formation part (positions, roles, arrows, emphasis, marking, sliders) of another team's block in use. */
 	public void copyFormation(Tactics o) {
-		System.arraycopy(o.f.data, o.b(o.copy) + POS, f.data, b(copy) + POS, MARK + 11 - POS);
-		System.arraycopy(o.f.data, o.b(o.copy) + SLIDERS, f.data, b(copy) + SLIDERS, 7);
-		f.setModified();
+		if (!compact && !o.compact) {
+			System.arraycopy(o.buf, o.b(o.copy) + POS, buf, b(copy) + POS, MARK + 11 - POS);
+			System.arraycopy(o.buf, o.b(o.copy) + SLIDERS, buf, b(copy) + SLIDERS, 7);
+			team.markTacticsModified();
+			return;
+		}
+		for (int i = 1; i <= 10; i++) setPosition(i, o.depth(i), o.across(i));
+		for (int i = 0; i <= 10; i++) {
+			setRole(i, o.role(i));
+			setArrows(i, o.arrows(i));
+			setEmphasis(i, o.emphasis(i));
+			setMarking(i, o.marking(i));
+		}
+		for (int s = 0; s < 7; s++) setSlider(s, o.slider(s));
 	}
 
 	/** "4-4-2" style name, from the number of players in each line. */
