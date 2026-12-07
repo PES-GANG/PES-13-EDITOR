@@ -1,5 +1,10 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.33
+- **`Afs2fs` now checks whether Kitserver is actually attached to `pes2013.exe`**: if `kitserver\config.txt` exists
+  on disk but Kitserver is not attached (e.g. after updating `pes2013.exe` to 1.04), the editor no longer reads or
+  writes ignored `afs2fs` files and instead offers/uses direct `.img` writing with backups.
+
 ## 0.0.32
 - **Fixed match crash when importing `.pes13team` players with empty 3D appearance (`bytes 166..215` all zero, e.g.
   converted from Football Life / OTPE)**: leaving `faceId=0, hairId=0, stdFace=0, stdHair=0` causes PES 2013 to crash

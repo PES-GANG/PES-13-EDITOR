@@ -17,6 +17,7 @@ public class Afs2fs {
 	public final File game;
 	public final List<File> roots = new ArrayList<File>();
 	public final File kitserverFolder;
+	private final boolean attached;
 
 	public Afs2fs(File gameFolder) {
 		game = gameFolder;
@@ -43,10 +44,14 @@ public class Afs2fs {
 		} catch (IOException e) {
 			// no roots
 		}
+		// Only treat afs2fs as active when kitserver is actually attached to pes2013.exe (when exe exists)
+		if (roots.isEmpty()) attached = false;
+		else if (new File(gameFolder, "pes2013.exe").isFile()) attached = new Kitserver(gameFolder).attachedFolder() != null;
+		else attached = true;
 	}
 
 	public boolean available() {
-		return !roots.isEmpty();
+		return !roots.isEmpty() && attached;
 	}
 
 	/**
@@ -77,6 +82,7 @@ public class Afs2fs {
 
 	/** The file that replaces an entry (the one the game uses), or null. */
 	public File override(String img, int entry) {
+		if (!attached) return null;
 		File found = null;
 		for (File r : roots) {
 			File[] fs = new File(new File(r, "img"), img).listFiles();
