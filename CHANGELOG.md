@@ -1,5 +1,15 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.21
+- **Kitserver comes inside the editor**: Kitserver 13.4.0.0 (juce, Robbie, jminhano; redistributed unmodified under
+  its license, see `resources/kitserver/doc/license.txt`) is bundled in the jar (`resources/kitserver`, copied by the
+  build scripts with a `files.txt` list). **Install kitserver** copies it into `<game>\kitserver` (existing config.txt,
+  GDB and other files kept; changed .dll/.exe backed up) and opens its manager, so the only manual step is clicking
+  **[Attach]** once to hook kitserver to pes2013.exe. The example music/ball files of `example-root` are left out.
+- Choosing a game folder without kitserver now offers to install it.
+- Kitserver window: step-by-step instructions in English, **Start game** button; installing from another folder
+  is still possible.
+
 ## 0.0.20
 - **Tools > Kitserver (install, attach, configure)...**: explains what kitserver is (afs2fs, kserv, fserv, lodmixer,
   speeder, sides) and the 3 steps, shows whether `kitserver\` is installed and whether `pes2013.exe` is attached (the

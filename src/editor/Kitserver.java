@@ -79,6 +79,64 @@ public class Kitserver {
 		return log;
 	}
 
+	/** True when the jar carries kitserver (resources/kitserver, listed in kitserver/files.txt). */
+	public static boolean bundled() {
+		return Kitserver.class.getResource("/kitserver/files.txt") != null;
+	}
+
+	/** Installs the kitserver that comes inside the editor (same rules as install(File)). */
+	public List<String> installBundled() throws IOException {
+		java.io.InputStream li = Kitserver.class.getResourceAsStream("/kitserver/files.txt");
+		if (li == null) throw new IOException("This editor build has no kitserver inside.");
+		List<String> log = new ArrayList<String>();
+		File backup = new File(folder(), "editor-backups" + File.separator + "install-" + new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date()));
+		java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(li, "UTF-8"));
+		try {
+			String rel;
+			while ((rel = r.readLine()) != null) {
+				rel = rel.trim();
+				if (rel.isEmpty() || rel.equals("files.txt")) continue;
+				java.io.InputStream in = Kitserver.class.getResourceAsStream("/kitserver/" + rel);
+				if (in == null) continue;
+				byte[] data;
+				try {
+					java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+					byte[] buf = new byte[65536];
+					int n;
+					while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+					data = bo.toByteArray();
+				} finally {
+					in.close();
+				}
+				File t = new File(folder(), rel.replace('/', File.separatorChar));
+				String low = rel.toLowerCase();
+				if (!t.exists()) {
+					t.getParentFile().mkdirs();
+					Files.write(t.toPath(), data);
+					log.add("added " + rel);
+				} else if ((low.endsWith(".dll") || low.endsWith(".exe")) && !java.util.Arrays.equals(data, Files.readAllBytes(t.toPath()))) {
+					File b = new File(backup, rel.replace('/', File.separatorChar));
+					b.getParentFile().mkdirs();
+					Files.copy(t.toPath(), b.toPath(), StandardCopyOption.REPLACE_EXISTING);
+					Files.write(t.toPath(), data);
+					log.add("updated " + rel + " (old one in " + backup.getName() + ")");
+				}
+			}
+		} finally {
+			r.close();
+		}
+		new File(folder(), "example-root" + File.separator + "img").mkdirs();
+		new File(folder(), "log").mkdirs();
+		return log;
+	}
+
+	/** Starts the game (pes2013.exe) from its folder. Windows only. */
+	public void startGame() throws IOException {
+		if (!exe().isFile()) throw new IOException("No pes2013.exe in " + game);
+		if (!System.getProperty("os.name", "").toLowerCase().contains("win")) throw new IOException("The game runs on Windows only.");
+		new ProcessBuilder(exe().getPath()).directory(game).start();
+	}
+
 	private void copy(File from, File to, String rel, File backup, List<String> log) throws IOException {
 		File[] fs = from.listFiles();
 		if (fs == null) return;

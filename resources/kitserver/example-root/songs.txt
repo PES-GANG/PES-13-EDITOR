@@ -1,0 +1,5 @@
+﻿# Songs map (encoding must be UTF-8)
+# Format: <bin-id>, "<title>", "<artist>"
+
+19, "Rhinestone Eyes", "Gorillaz"
+

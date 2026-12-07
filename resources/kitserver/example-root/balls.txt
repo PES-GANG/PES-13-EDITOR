@@ -1,0 +1,5 @@
+﻿# Balls map (encoding must be UTF-8)
+# Format: <ball-index>, "<name>"
+# (Ball numbers go from 1 to 30)
+
+10, "Kitserver Adidas SpeedCell"

@@ -10,5 +10,6 @@ repo de conocimientos: https://github.com/javierchileno33/pes-2013-conocimietnos
 - Cada formato nuevo que use el código se documenta en el repo de conocimientos, en el mismo turno.
 - Respaldo antes de escribir archivos del juego; nunca reescribir los .img (usar afs2fs); los cambios al EDIT.bin
   quedan en memoria hasta File > Save.
-- No subir archivos del juego (EDIT.bin, .img, exe) ni código de herramientas cerradas.
+- No subir archivos del juego (EDIT.bin, .img, exe) ni código de herramientas cerradas. Excepción: `resources/kitserver`
+  (Kitserver 13.4, binarios sin modificar, su licencia permite redistribuirlos con `doc/license.txt`).
 - El mantenedor no quiere que se maneje su escritorio: darle instrucciones paso a paso.

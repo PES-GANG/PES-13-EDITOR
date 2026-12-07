@@ -422,6 +422,18 @@ public class Editor extends JFrame {
 		else config.remove("gdbFolder");
 		saveConfig();
 		status.setText(" Game folder: " + folder.getPath() + (gdb != null ? "   Kitserver GDB: " + gdb.getPath() : "   (no kitserver GDB)"));
+		Kitserver ks = new Kitserver(folder);
+		if (refreshPanels && Kitserver.bundled() && !ks.installed() && ks.attachedFolder() == null && new File(folder, "img").isDirectory()
+				&& JOptionPane.showConfirmDialog(this, "This game folder has no kitserver. The editor needs it to put emblems, kits and names\n"
+						+ "in the game without changing the .img files, and it comes with the editor.\n\n"
+						+ "Install kitserver now? (Then you only attach it once in its manager.)", "Kitserver",
+						JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+			SwingUtilities.invokeLater(new Runnable() {
+				public void run() {
+					KitserverDialog.show(Editor.this);
+				}
+			});
+		}
 		if (refreshPanels && file != null) {
 			teamPanel.reloadLeagues();
 			teamPanel.refresh();
