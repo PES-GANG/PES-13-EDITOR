@@ -1,5 +1,16 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.25
+- **Fixed `.pes13team` logo import from `emblem.bin`**:
+  - `emblem.bin` is now decoded into an image in all three formats: raw 49,152-byte `EDIT.bin` 6-bit RGBA, raw `WE00`
+    texture, and `WESYS`-compressed `WE00` texture (in addition to `emblem.png` and `logo*.png/bin`).
+  - When importing a `.pes13team` emblem, the editor now writes to the game emblem pack (`dt04.img #77` / `dt0f.img
+    #2739`, via `afs2fs` or directly to the `.img` with backup) for both `EDIT.bin` and Copa Libertadores teams so
+    the logo actually shows in-game (avoiding the `EDIT.bin` edited-emblem X bug), falling back to `EDIT.bin` only
+    when no game folder is set.
+- **Fixed `EditEmblems` offset and flags** (per `docs/13`): start offset `5,380,840`, `0x200000` flag in name record
+  offset `1456`, and used-slot byte at `7,887,592 + slot`.
+
 ## 0.0.24
 - **Full `.pes13team` v2 standard (kits, colours, emblem/logo, squad, tactics)**:
   - **Export team** now includes `emblem.png` (from EDIT.bin edited emblem or game emblem pack `dt04.img #77` /

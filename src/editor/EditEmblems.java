@@ -12,8 +12,9 @@ import java.awt.image.BufferedImage;
  * </pre>
  */
 public class EditEmblems {
-	public static final int START = 5381596, SIZE = 128, BYTES = SIZE * SIZE * 3, SLOTS = 50;
-	public static final int FLAG = 0x8000;
+	public static final int START = 5380840, SIZE = 128, BYTES = SIZE * SIZE * 3, SLOTS = 50;
+	public static final int USED_FLAGS = START + 51 * BYTES; // 7887592 + slot = 1 when used
+	public static final int FLAG = 0x8000, NAME_EDITED_BIT = 0x00200000;
 
 	private final EditFile f;
 
@@ -47,22 +48,33 @@ public class EditEmblems {
 
 	public void setRef(Team t, int v) {
 		if (t.nameAdr < 0) return;
-		EditFile.put16(t.nameBuf(), t.nameAdr + 1446, v);
+		byte[] d = t.nameBuf();
+		EditFile.put16(d, t.nameAdr + 1446, v);
+		if (!t.isLibertadores()) {
+			int f1456 = EditFile.s32(d, t.nameAdr + 1456);
+			if ((v & FLAG) != 0 && v != 0xFFFF) f1456 |= NAME_EDITED_BIT;
+			else f1456 &= ~NAME_EDITED_BIT;
+			EditFile.put32(d, t.nameAdr + 1456, f1456);
+		}
 		t.markNameModified();
 	}
 
 	// ---- pixels ----
-	public BufferedImage image(int slot) {
+	/** Decodes a raw 49,152-byte EDIT.bin emblem (128x128, 3 bytes/pixel RGBA 6-bit) into a BufferedImage. */
+	public static BufferedImage decodeRaw(byte[] raw, int offset) {
 		BufferedImage im = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
-		int a = adr(slot);
 		for (int y = 0; y < SIZE; y++)
 			for (int x = 0; x < SIZE; x++) {
-				int p = a + (y * SIZE + x) * 3;
-				int v = ((f.data[p] & 0xFF) << 16) | ((f.data[p + 1] & 0xFF) << 8) | (f.data[p + 2] & 0xFF);
+				int p = offset + (y * SIZE + x) * 3;
+				int v = ((raw[p] & 0xFF) << 16) | ((raw[p + 1] & 0xFF) << 8) | (raw[p + 2] & 0xFF);
 				int r = (v >> 18) & 63, g = (v >> 12) & 63, b = (v >> 6) & 63, al = v & 63;
 				im.setRGB(x, y, (c8(al) << 24) | (c8(r) << 16) | (c8(g) << 8) | c8(b));
 			}
 		return im;
+	}
+
+	public BufferedImage image(int slot) {
+		return decodeRaw(f.data, adr(slot));
 	}
 
 	private static int c8(int v6) {
@@ -86,11 +98,13 @@ public class EditEmblems {
 				f.data[p + 1] = (byte) (v >> 8);
 				f.data[p + 2] = (byte) v;
 			}
+		f.data[USED_FLAGS + slot] = 1;
 		f.setModified();
 	}
 
 	public void clear(int slot) {
 		java.util.Arrays.fill(f.data, adr(slot), adr(slot) + BYTES, (byte) 0);
+		f.data[USED_FLAGS + slot] = 0;
 		f.setModified();
 	}
 

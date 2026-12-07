@@ -168,6 +168,60 @@ public class TeamIO {
 		return ImageIO.read(new ByteArrayInputStream(b));
 	}
 
+	/**
+	 * Decodes a team emblem from a .pes13team zip:
+	 * 1) emblem.png (standard PNG)
+	 * 2) emblem.bin as raw 49,152-byte EDIT.bin emblem (128x128 RGBA 6-bit)
+	 * 3) emblem.bin as WE00 or WESYS-compressed WE00 texture (from dt04 #77 / dt0f #2739)
+	 */
+	static BufferedImage decodeEmblem(Map<String, byte[]> e) throws IOException {
+		byte[] png = e.get("emblem.png");
+		if (png != null) {
+			BufferedImage im = fromPng(png);
+			if (im != null) return im;
+		}
+		byte[] bin = e.get("emblem.bin");
+		if (bin != null) {
+			BufferedImage im = decodeEmblemBin(bin);
+			if (im != null) return im;
+		}
+		for (Map.Entry<String, byte[]> en : e.entrySet()) {
+			String k = en.getKey().toLowerCase();
+			if (k.startsWith("emblem") || k.startsWith("logo")) {
+				if (k.endsWith(".png")) {
+					BufferedImage im = fromPng(en.getValue());
+					if (im != null) return im;
+				} else if (k.endsWith(".bin")) {
+					BufferedImage im = decodeEmblemBin(en.getValue());
+					if (im != null) return im;
+				}
+			}
+		}
+		return null;
+	}
+
+	static BufferedImage decodeEmblemBin(byte[] bin) throws IOException {
+		if (bin == null || bin.length == 0) return null;
+		if (bin.length == EditEmblems.BYTES) return EditEmblems.decodeRaw(bin, 0);
+		// Try WESYS / WE00 texture
+		try {
+			byte[] u = Afs.unpack(bin);
+			if (u.length >= 16 && u[0] == 'W' && u[1] == 'E' && u[2] == '0' && u[3] == '0') {
+				return WeImage.decode(u);
+			}
+		} catch (Exception ex) {
+			// not WE00
+		}
+		// Fallback: maybe it is a PNG saved with .bin extension
+		try {
+			BufferedImage im = fromPng(bin);
+			if (im != null) return im;
+		} catch (Exception ex) {
+			// ignore
+		}
+		return null;
+	}
+
 	/** Teams other than t that the player is in. */
 	private static boolean inOtherTeam(EditFile f, Player p, Team t) {
 		for (Team o : f.teams) {
@@ -249,44 +303,27 @@ public class TeamIO {
 		}
 		StringBuilder notes = new StringBuilder();
 		if (emblem) {
-			byte[] embBin = e.get("emblem.bin");
-			byte[] embPng = e.get("emblem.png");
-			BufferedImage im = fromPng(embPng);
-			if (t.isLibertadores()) {
-				if (im != null && ep != null) {
-					int targetId = new EditEmblems(f).gameEmblemOf(t);
-					if (targetId < 0) targetId = t.id;
+			BufferedImage im = decodeEmblem(e);
+			if (im != null) {
+				EditEmblems ee = new EditEmblems(f);
+				if (ep != null && (ep.afs2fs.available() || directImgAllowed)) {
+					// Preferred path (works for both EDIT.bin and Libertadores teams; avoids EDIT.bin X bug)
+					int targetId = t.id;
+					if (!t.isLibertadores() && ee.slotOf(t) >= 0) ee.removeFrom(t);
+					else if (t.nameAdr >= 0) ee.setRef(t, targetId);
 					if (ep.afs2fs.available()) {
 						File out = ep.setEmblem(targetId, im);
 						notes.append("\nEmblem written via afs2fs: ").append(out.getName());
-					} else if (directImgAllowed) {
+					} else {
 						ep.setEmblemDirect(targetId, im);
 						notes.append("\nEmblem written directly to ").append(ep.img).append(" (backup saved).");
-					} else {
-						notes.append("\nEmblem skipped (needs Kitserver afs2fs or direct .img permission).");
 					}
-				}
-			} else if (t.nameAdr >= 0) {
-				EditEmblems ee = new EditEmblems(f);
-				if (embBin != null && embBin.length == EditEmblems.BYTES) {
-					int s = ee.slotOf(t);
-					if (s < 0 || ee.users(s).size() > 1) s = ee.freeSlot();
-					if (s >= 0) {
-						System.arraycopy(embBin, 0, f.data, EditEmblems.adr(s), embBin.length);
-						ee.setRef(t, EditEmblems.FLAG | s);
-						notes.append("\nEmblem imported into EDIT.bin slot ").append(s).append('.');
-					}
-				} else if (im != null) {
+				} else if (!t.isLibertadores() && t.nameAdr >= 0) {
 					int s = ee.importFor(t, im);
-					if (s >= 0) {
-						notes.append("\nEmblem imported into EDIT.bin slot ").append(s).append('.');
-					} else if (ep != null && ep.afs2fs.available()) {
-						File out = ep.setEmblem(t.id, im);
-						notes.append("\nEDIT.bin emblem slots full; written via afs2fs: ").append(out.getName());
-					} else if (ep != null && directImgAllowed) {
-						ep.setEmblemDirect(t.id, im);
-						notes.append("\nEDIT.bin emblem slots full; written directly to ").append(ep.img).append('.');
-					}
+					if (s >= 0) notes.append("\nEmblem imported into EDIT.bin slot ").append(s).append('.');
+					else notes.append("\nEmblem skipped (all 50 EDIT.bin slots full and no game emblem pack available).");
+				} else {
+					notes.append("\nEmblem skipped (needs Game folder with Kitserver afs2fs or direct .img permission).");
 				}
 			}
 		}
