@@ -75,7 +75,7 @@ public class EditFile {
 		for (int i = 0; i < PLAYER_COUNT; i++) {
 			int adr = PLAYERS + i * PLAYER_SIZE;
 			int id = s32(adr);
-			if (id != 0) {
+			if (id > 0) {
 				Player p = new Player(this, i);
 				players.add(p);
 				playerById.put(id, p);
@@ -144,6 +144,37 @@ public class EditFile {
 		}
 	}
 
+	/** Returns an unused player ID (greater than every existing ID in EDIT.bin and Libertadores). */
+	public int nextFreePlayerId() {
+		int max = 50000;
+		for (int id : playerById.keySet()) if (id > max && id < 0x70000000) max = id;
+		if (libertadores != null) {
+			for (int id : libertadores.playerById.keySet()) if (id > max && id < 0x70000000) max = id;
+		}
+		int id = max + 1;
+		while (playerById.containsKey(id) || (libertadores != null && libertadores.playerById.containsKey(id))) id++;
+		return id;
+	}
+
+	/** Creates a new player in the first empty EDIT.bin slot (out of 12,000) with a fresh ID, or null if full. */
+	public Player createPlayer(byte[] rec228) {
+		for (int i = 0; i < PLAYER_COUNT; i++) {
+			int adr = PLAYERS + i * PLAYER_SIZE;
+			if (s32(adr) <= 0) {
+				int id = nextFreePlayerId();
+				System.arraycopy(rec228, 0, data, adr, PLAYER_SIZE);
+				put32(adr, id);
+				put32(adr + 112, id);
+				Player added = new Player(this, i);
+				players.add(added);
+				playerById.put(id, added);
+				setModified();
+				return added;
+			}
+		}
+		return null;
+	}
+
 	/**
 	 * Ensures a player's 228-byte record exists in EDIT.bin (used when transferring a Libertadores-only
 	 * player into a regular EDIT.bin team). Returns null only if all 12,000 player slots are full.
@@ -154,7 +185,7 @@ public class EditFile {
 		if (existing != null) return existing;
 		for (int i = 0; i < PLAYER_COUNT; i++) {
 			int adr = PLAYERS + i * PLAYER_SIZE;
-			if (s32(adr) == 0) {
+			if (s32(adr) <= 0) {
 				System.arraycopy(src.buf(), src.adr, data, adr, PLAYER_SIZE);
 				Player added = new Player(this, i);
 				players.add(added);

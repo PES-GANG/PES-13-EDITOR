@@ -252,42 +252,42 @@ public class TeamIO {
 			byte[] r = e.get("players/" + i + ".bin");
 			if (r != null && r.length == EditFile.PLAYER_SIZE) slots.add(i);
 		}
-		// which record each imported player goes into
-		List<Player> free = f.freeAgents();
-		Collections.sort(free, new Comparator<Player>() {
-			public int compare(Player a, Player b) {
-				return a.rating() - b.rating();
-			}
-		});
+		// Replace existing squad players in-place; only create new player slots when the imported squad has more players.
 		Set<Player> used = new HashSet<Player>();
 		List<Player> targets = new ArrayList<Player>();
-		int fromFree = 0;
+		int created = 0;
 		for (int k = 0; k < slots.size(); k++) {
+			byte[] rec = e.get("players/" + slots.get(k) + ".bin");
 			Player cur = t.player(k);
-			if (cur != null && !inOtherTeam(f, cur, t) && !used.contains(cur)) {
+			if (cur != null && !used.contains(cur)) {
+				if (t.isLibertadores()) cur = t.special.ensurePlayer(cur);
+				else if (cur.isLibertadores()) cur = f.ensurePlayer(cur);
+				copyPlayerRecord(rec, cur);
 				targets.add(cur);
 				used.add(cur);
-				continue;
-			}
-			Player fa = null;
-			for (Player p : free) {
-				if (!used.contains(p)) {
-					fa = p;
-					break;
+			} else {
+				Player added;
+				if (t.isLibertadores()) {
+					added = t.special.createPlayer(f, rec, f.nextFreePlayerId());
+				} else {
+					added = f.createPlayer(rec);
+					if (added == null) {
+						// Only if all 12,000 EDIT.bin slots are full, fall back to a free agent
+						for (Player fa : f.freeAgents()) {
+							if (!fa.isLibertadores() && !used.contains(fa)) {
+								copyPlayerRecord(rec, fa);
+								added = fa;
+								break;
+							}
+						}
+					}
 				}
+				if (added == null) throw new IOException("All 12,000 player slots in EDIT.bin are full.");
+				targets.add(added);
+				used.add(added);
+				created++;
 			}
-			if (fa == null) throw new IOException("There are not enough free agents to take the imported players. Release some players first.");
-			targets.add(fa);
-			used.add(fa);
-			fromFree++;
-		}
-		for (int k = 0; k < slots.size(); k++) {
-			Player p = targets.get(k);
-			if (t.isLibertadores()) p = t.special.ensurePlayer(p);
-			else if (p.isLibertadores()) p = f.ensurePlayer(p);
-			targets.set(k, p);
-			copyPlayerRecord(e.get("players/" + slots.get(k) + ".bin"), p);
-			putFace(e, "players/" + slots.get(k) + "/", p.getId(), gdb);
+			putFace(e, "players/" + slots.get(k) + "/", targets.get(k).getId(), gdb);
 		}
 		byte[] sqBuf = t.squadBuf();
 		for (int i = 0; i < EditFile.SQUAD_MAX; i++) {
@@ -400,7 +400,7 @@ public class TeamIO {
 			}
 		}
 		return slots.size() + " players imported into " + t.getName()
-				+ (fromFree > 0 ? " (" + fromFree + " of them in free agents' records)" : "") + "." + notes.toString() + kitNote;
+				+ (created > 0 ? " (" + created + " new player slot(s) created)" : " (replaced in-place)") + "." + notes.toString() + kitNote;
 	}
 
 	private static void importTactics2756IntoCompact(byte[] src, Tactics dst) {

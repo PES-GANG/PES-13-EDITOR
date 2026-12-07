@@ -97,7 +97,7 @@ public class SpecialTeams {
 		int pEnd = payloadEnd(players);
 		for (int o = HEAD, idx = 0; o + EditFile.PLAYER_SIZE <= pEnd; o += EditFile.PLAYER_SIZE, idx++) {
 			int pid = EditFile.s32(players, o);
-			if (pid != 0) {
+			if (pid > 0) {
 				Player p = new Player(editFile, this, idx, o);
 				playerList.add(p);
 				playerById.put(pid, p);
@@ -150,12 +150,23 @@ public class SpecialTeams {
 		int pid = src.getId();
 		Player existing = playerById.get(pid);
 		if (existing != null) return existing;
+		return insertPlayerRecord(src.file, src.buf(), src.adr, pid);
+	}
 
+	/** Creates a brand new player record in dt04.img #36 with the given fresh ID (kept sorted by ID). */
+	public Player createPlayer(EditFile ef, byte[] rec228, int newId) {
+		byte[] copy = rec228.clone();
+		EditFile.put32(copy, 0, newId);
+		EditFile.put32(copy, 112, newId);
+		return insertPlayerRecord(ef, copy, 0, newId);
+	}
+
+	private Player insertPlayerRecord(EditFile ef, byte[] srcBuf, int srcOff, int pid) {
+		if (pid <= 0) throw new IllegalArgumentException("Invalid player ID: " + pid);
 		int oldPayload = EditFile.s32(players, 12);
 		int oldEnd = HEAD + oldPayload;
 		int recCount = oldPayload / EditFile.PLAYER_SIZE;
 
-		// Find sorted insertion slot (keeping slot 0 = id 0 at index 0)
 		int insIdx = recCount;
 		for (int i = 0; i < recCount; i++) {
 			int curId = EditFile.s32(players, HEAD + i * EditFile.PLAYER_SIZE);
@@ -169,19 +180,18 @@ public class SpecialTeams {
 		int newLen = ((HEAD + newPayload + 15) / 16) * 16;
 		byte[] next = new byte[newLen];
 		System.arraycopy(players, 0, next, 0, insAdr);
-		System.arraycopy(src.buf(), src.adr, next, insAdr, EditFile.PLAYER_SIZE);
+		System.arraycopy(srcBuf, srcOff, next, insAdr, EditFile.PLAYER_SIZE);
 		System.arraycopy(players, insAdr, next, insAdr + EditFile.PLAYER_SIZE, oldEnd - insAdr);
 		EditFile.put32(next, 12, newPayload);
 		players = next;
 
-		// Shift addresses of existing Player objects at or after insAdr
 		for (Player p : playerList) {
 			if (p.adr >= insAdr) {
 				p.adr += EditFile.PLAYER_SIZE;
 				p.index++;
 			}
 		}
-		Player added = new Player(src.file, this, insIdx, insAdr);
+		Player added = new Player(ef, this, insIdx, insAdr);
 		playerList.add(added);
 		playerById.put(pid, added);
 		modPlayers = true;

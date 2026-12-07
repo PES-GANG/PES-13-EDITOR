@@ -1,5 +1,11 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.26
+- **`.pes13team` import replaces squad players in-place (no free agents required)**: importing a team now overwrites
+  the target team's existing squad players directly in-place instead of looking for free agents. If the imported squad
+  has more players than the target team, the extra players are created in empty slots (`EDIT.bin` 12,000-player table
+  or `dt04.img #36` kept sorted by player ID).
+
 ## 0.0.25
 - **Fixed `.pes13team` logo import from `emblem.bin`**:
   - `emblem.bin` is now decoded into an image in all three formats: raw 49,152-byte `EDIT.bin` 6-bit RGBA, raw `WE00`

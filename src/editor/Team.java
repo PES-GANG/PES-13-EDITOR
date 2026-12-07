@@ -135,7 +135,7 @@ public class Team {
 	public int size() {
 		int n = 0;
 		for (int i = 0; i < EditFile.SQUAD_MAX; i++) {
-			if (playerId(i) != 0) n++;
+			if (playerId(i) > 0) n++;
 		}
 		return n;
 	}
@@ -149,7 +149,7 @@ public class Team {
 
 	public Player player(int slot) {
 		int pid = playerId(slot);
-		if (pid == 0) return null;
+		if (pid <= 0) return null;
 		if (special != null) {
 			Player p = special.playerById.get(pid);
 			if (p != null) return p;
@@ -166,7 +166,7 @@ public class Team {
 		}
 		byte[] d = squadBuf();
 		for (int i = 0; i < EditFile.SQUAD_MAX; i++) {
-			if (playerId(i) == 0) {
+			if (playerId(i) <= 0) {
 				EditFile.put32(d, squadAdr + 4 + 4 * i, p.getId());
 				setNumber(i, freeNumber());
 				markSquadModified();

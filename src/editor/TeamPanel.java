@@ -572,7 +572,7 @@ public class TeamPanel extends JPanel {
 		javax.swing.JCheckBox direct = new javax.swing.JCheckBox(
 				"Allow direct .img write for kit/emblem PNGs if Kitserver is not installed (with automatic backup)", !hasKs);
 		Object[] msg = { "Import " + f.getName() + " over " + current.getName() + "?",
-				"The squad is replaced. Players of this team who also play for another team are not overwritten.",
+				"Existing players in this team are replaced in-place (extra players are created in empty slots, no free agents needed).",
 				n, em, k, t, hasKs ? "Kitserver (afs2fs) detected: kit/emblem textures will be written via afs2fs." : direct };
 		if (JOptionPane.showConfirmDialog(owner, msg, "Import team", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
 		try {
