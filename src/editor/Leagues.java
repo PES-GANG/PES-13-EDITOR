@@ -22,6 +22,8 @@ public class Leagues {
 	public static final String OTHER = "Other teams";
 	public final Map<String, List<Integer>> groups = new LinkedHashMap<String, List<Integer>>();
 	public String source = "built-in";
+	/** Group name -> name of the game's own group (GAME_GROUPS), when the group is one of the game's leagues. */
+	public final Map<String, String> gameNames = new LinkedHashMap<String, String>();
 
 	public static Leagues load() {
 		return load(null);
@@ -63,6 +65,7 @@ public class Leagues {
 				String name = k < GAME_GROUPS.length ? GAME_GROUPS[k] : "Group " + (k + 1);
 				if (l.groups.containsKey(name)) name = name + " (" + (k + 1) + ")";
 				l.groups.put(name, ids);
+				if (k < GAME_GROUPS.length) l.gameNames.put(name, GAME_GROUPS[k]);
 			}
 			l.source = (ov != null ? ov.getPath() : "dt04.img") + " entry " + GAME_TABLE_ENTRY + " (the game's league table)";
 			return l;
@@ -71,12 +74,73 @@ public class Leagues {
 		}
 	}
 
+	/** Name of the game's own group (as LeagueData knows it) for a group name; the name itself when unknown. */
+	public String gameName(String group) {
+		String g = gameNames.get(group);
+		return g != null ? g : group;
+	}
+
 	/**
-	 * A leagues.txt next to the EDIT.bin (one per patch) wins; then the game's own table (dt04.img), when the
-	 * game folder is known; then a leagues.txt next to the jar or in the user folder; then the built-in one.
+	 * The league structure of pesJP.dll patches: Server\Files\leagues\Estructura..txt. Its "[League N] NAME"
+	 * sections hold "k=teamId" lines and are what the exhibition team selector shows, with those names
+	 * (e.g. [League 16] SKYBET CHAMPIONSHIP is the game's D2 League). League N is group N-1 of the game. See docs/14.
+	 */
+	public static Leagues fromPatch(File game) {
+		if (game == null) return null;
+		File f = new File(game, "Server" + File.separator + "Files" + File.separator + "leagues" + File.separator + "Estructura..txt");
+		if (!f.isFile()) return null;
+		try {
+			BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+			Leagues l = new Leagues();
+			try {
+				List<Integer> cur = null;
+				String line;
+				java.util.regex.Pattern head = java.util.regex.Pattern.compile("^\\[League\\s+(\\d+)\\]\\s*(.*)$");
+				while ((line = r.readLine()) != null) {
+					line = line.replace("\uFEFF", "").trim();
+					if (line.startsWith("[")) {
+						cur = null;
+						java.util.regex.Matcher m = head.matcher(line);
+						if (!m.matches()) continue;
+						int n = Integer.parseInt(m.group(1));
+						String game0 = n >= 1 && n <= GAME_GROUPS.length ? GAME_GROUPS[n - 1] : null;
+						String name = m.group(2).trim();
+						if (name.isEmpty()) name = game0 != null ? game0 : "League " + n;
+						if (l.groups.containsKey(name)) name = name + " (" + n + ")";
+						cur = new ArrayList<Integer>();
+						l.groups.put(name, cur);
+						if (game0 != null) l.gameNames.put(name, game0);
+					} else if (cur != null) {
+						int eq = line.indexOf('=');
+						if (eq < 0) continue;
+						try {
+							int id = Integer.parseInt(line.substring(eq + 1).trim().split("[\\s,]")[0]);
+							if (id != 0) cur.add(id);
+						} catch (NumberFormatException e) {
+							// not a team line
+						}
+					}
+				}
+			} finally {
+				r.close();
+			}
+			if (l.groups.isEmpty()) return null;
+			l.source = f.getPath() + " (the patch's team selector)";
+			return l;
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	/**
+	 * A leagues.txt next to the EDIT.bin (one per patch) wins; then the patch's Estructura..txt (pesJP.dll);
+	 * then the game's own table (dt04.img), when the game folder is known; then a leagues.txt next to the jar
+	 * or in the user folder; then the built-in one.
 	 */
 	public static Leagues load(File editFolder, File game) {
 		if (editFolder != null && new File(editFolder, "leagues.txt").isFile()) return load(editFolder);
+		Leagues p = fromPatch(game);
+		if (p != null) return p;
 		Leagues g = fromGame(game);
 		return g != null ? g : load(editFolder);
 	}

@@ -1,5 +1,23 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.18
+Brings into this repo the work that was built in the knowledge repo (pes-2013-conocimietnos) as jars 0.0.14–0.0.17,
+on top of **Create EDIT.bin** (0.0.14 here):
+- **Teams list follows the patch's team selector**: with `Server\Files\leagues\Estructura..txt` (pesJP.dll
+  patches) the Teams tab groups and names come from its `[League N] NAME` sections, the ones the exhibition team
+  selector shows (e.g. `SKYBET CHAMPIONSHIP` instead of the EDIT.bin name `SEGUNDA DIVISION`). League N is game group
+  N-1, so the header still opens the right competition. Priority: leagues.txt next to EDIT.bin > Estructura..txt >
+  dt04.img table > leagues.txt next to jar > built-in.
+- **One Kits window** (button **Kits...**) with two explained tabs:
+  - **Game kits (dt0c.img)**: home, away and goalkeeper textures (goalkeeper at entry 6358 + 2*base, home/away as
+    textures 0/1 of entry 6359 + 2*base; base = u16 at byte 2 of the kit record), Export PNG, Import PNG through
+    afs2fs (`kits_<entry>.bin`, with backup) and Restore.
+  - **Kitserver kits (GDB)**: what the GDB is (map.txt, kit.png, config.txt) and that a GDB kit replaces the game kit.
+- **Kits for every licensed team**: an EDIT.bin kit base of 256 or more (37 clubs of the original game: Marseille,
+  Ajax, Porto, Lyon, Flamengo...) is replaced, as the game does, by the base of the team's record in the game's kit
+  table `dt04.img` entry 35 (316-byte records from byte 32).
+- Fixed the kit colour rows: the 3 kit blocks of the EDIT.bin record are Goalkeeper, Home, Away.
+
 ## 0.0.14
 - **Create EDIT.bin** (File menu, and a button in the Open dialog; also offered when the path has no EDIT.bin):
   - *From a copy*: any PES 2013 PC EDIT.bin (another PC, USB, patch; encrypted or decrypted) is checked and written,

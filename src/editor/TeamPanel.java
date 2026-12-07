@@ -70,7 +70,8 @@ public class TeamPanel extends JPanel {
 					String shown = header;
 					if (file != null) {
 						LeagueData ld = new LeagueData(file);
-						LeagueData.Entry e = ld.findByGroupName(header);
+						String gn = leagues.gameName(header);
+						LeagueData.Entry e = ld.findByGroupName(gn);
 						if (e.editIndex >= 0 && header.equalsIgnoreCase(e.defaultName)) {
 							String edName = ld.getEditedName(e);
 							if (!edName.isEmpty()) shown = edName;
@@ -92,7 +93,7 @@ public class TeamPanel extends JPanel {
 				Object v = list.getSelectedValue();
 				if (v instanceof String) {
 					currentGroup = (String) v;
-					leaguePanel.showGroup(currentGroup);
+					leaguePanel.showGroup(leagues.gameName(currentGroup));
 					rightCards.show(rightStack, "league");
 					return;
 				}
@@ -160,7 +161,8 @@ public class TeamPanel extends JPanel {
 				tactics();
 			}
 		});
-		JButton kitsBtn = new JButton("Kits (GDB)...");
+		JButton kitsBtn = new JButton("Kits...");
+		kitsBtn.setToolTipText("Game kits (dt0c.img) and kitserver kits (GDB) in one window");
 		kitsBtn.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				kits();
@@ -465,8 +467,7 @@ public class TeamPanel extends JPanel {
 
 	private void kits() {
 		if (current == null) return;
-		Gdb g = ed().gdb(true);
-		if (g != null) GdbDialogs.kits(owner, g, current);
+		GameKitsDialog.show(ed(), current);
 	}
 
 	private Player selectedPlayer() {

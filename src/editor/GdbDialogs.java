@@ -213,8 +213,8 @@ public class GdbDialogs {
 
 	// ================================================================ kits
 	/** The kit folders of a team in GDB/uni (map.txt by team ID), with kit.png preview and config.txt. */
-	public static void kits(final JFrame owner, final Gdb gdb, final Team t) {
-		final JDialog d = new JDialog(owner, "Kits (kitserver GDB) - " + t.getName(), true);
+	/** The kitserver GDB kits of a team, as a panel for the Kits window (d is that window). */
+	public static JPanel kitsPanel(final JDialog d, final Gdb gdb, final Team t) {
 		final JLabel folderLabel = new JLabel();
 		final DefaultListModel<String> kits = new DefaultListModel<String>();
 		final JList<String> list = new JList<String>(kits);
@@ -360,19 +360,12 @@ public class GdbDialogs {
 				cfg.addRow(new Object[] { "", "" });
 			}
 		});
-		JButton close = new JButton("Close");
-		close.addActionListener(new ActionListener() {
-			public void actionPerformed(ActionEvent e) {
-				d.dispose();
-			}
-		});
 		JPanel bt = new JPanel(new FlowLayout(FlowLayout.LEFT));
 		bt.add(setFolder);
 		bt.add(importKit);
 		bt.add(toggle);
 		bt.add(addRow);
 		bt.add(saveCfg);
-		bt.add(close);
 		JScrollPane ls = new JScrollPane(list);
 		ls.setBorder(BorderFactory.createTitledBorder("Kits (pa, pb = players; ga, gb = goalkeepers)"));
 		ls.setPreferredSize(new Dimension(200, 300));
@@ -382,12 +375,11 @@ public class GdbDialogs {
 		JScrollPane cs = new JScrollPane(cfgTable);
 		cs.setBorder(BorderFactory.createTitledBorder("config.txt (see the kitserver manual for each attribute)"));
 		right.add(cs, BorderLayout.CENTER);
-		d.getContentPane().add(folderLabel, BorderLayout.NORTH);
-		d.getContentPane().add(new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, ls, right), BorderLayout.CENTER);
-		d.getContentPane().add(bt, BorderLayout.SOUTH);
+		JPanel out = new JPanel(new BorderLayout());
+		out.add(folderLabel, BorderLayout.NORTH);
+		out.add(new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, ls, right), BorderLayout.CENTER);
+		out.add(bt, BorderLayout.SOUTH);
 		reload.run();
-		d.setSize(860, 680);
-		d.setLocationRelativeTo(owner);
-		d.setVisible(true);
+		return out;
 	}
 }

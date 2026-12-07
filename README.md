@@ -2,15 +2,21 @@
 
 Editor for **Pro Evolution Soccer 2013 (PC)** (`EDIT.bin`, `dt04.img` / `dt0f.img`, and Kitserver 13 GDB / afs2fs), modeled on [PES Editor AIo for PES 6](https://github.com/javierchileno33/PES-6-Editor--AIo-2027-).
 
-## Features (v0.0.13)
+## Features (v0.0.18)
+- **Create EDIT.bin**: from a copy of any PES 2013 PC EDIT.bin, or by letting the game create it.
 - **Unified Open dialog**: open `EDIT.bin` and select the PES 2013 game folder in one place (remembers last paths).
-- **Teams tab**: team names (all 20 languages), short name, kit & supporter colours, squad & shirt numbers, tactics & formations (pitch drag-and-drop, 4 formation copies, strategies, set-piece takers), release player, export/import team (`.pes13team`) and player (`.pes13player`), Kitserver 13 GDB faces/hair and kits.
+- **Teams tab**: team names (all 20 languages), short name, kit & supporter colours, squad & shirt numbers, tactics & formations (pitch drag-and-drop, 4 formation copies, strategies, set-piece takers), release player, export/import team (`.pes13team`) and player (`.pes13player`), Kitserver 13 GDB faces/hair.
+- **Kits window**: the game's own kits from `dt0c.img` (home, away, goalkeeper; view, export/import PNG through afs2fs, restore; kit bases 256+ resolved through the game kit table `dt04.img` #35) and the Kitserver GDB kits, each tab explained.
+- **Patch league names**: with a pesJP.dll patch the Teams list uses `Server\Files\leagues\Estructura..txt`, the same names as the exhibition team selector.
 - **Emblems & flags (PNG)**: displays and edits both original game emblems/flags (`dt04.img` #77), patch emblem packs (`dt0f.img` #2739), and `EDIT.bin` edited emblems (50 × 128×128 slots, like option files).
 - **Inline league editing (Teams tab)**: click any league/continent header row to edit competition name, Ball ID, `dt04.img` logo PNG (via afs2fs), and `EDIT.bin` club league structure (reorder or swap teams between leagues).
 - **Cups tab**: edit domestic cups, continental/international cups and club tournaments (Champions League, Libertadores, Europa League, Super Cup, Konami Cup, Club World Cup) and their `dt04.img` PNG logos.
 - **Transfers tab**: move, swap and release players across teams and free agents.
 - **Tools**: export players to CSV, edit/reload `leagues.txt`, and encrypt/decrypt PES 2013 save files.
 - **Safe by design**: automatic `.bak` backups before writing; never modifies `.img` files directly (uses Kitserver `afs2fs`).
+
+## Download
+The latest built jar is in [`releases/`](releases/) (`PES2013.Editor.<version>.AIo.jar`, Java 8 or newer).
 
 ## Build & Run (JDK 8+)
 - **Windows (PowerShell)**: `.\build.ps1` → `dist\PES2013.Editor.<VERSION>.AIo.jar`

@@ -20,7 +20,7 @@ public class Shots003 {
 		dialog(new Runnable() { public void run() { TacticsDialog.show(ed[0], f.teamById.get(108)); } }, new File(a[1], "tactics.png"));
 		if (a.length > 2) {
 			final Gdb g = new Gdb(new File(a[2]));
-			dialog(new Runnable() { public void run() { GdbDialogs.kits(ed[0], g, f.teamById.get(101)); } }, new File(a[1], "kits.png"));
+			dialog(new Runnable() { public void run() { GameKitsDialog.show(ed[0], f.teamById.get(101)); } }, new File(a[1], "kits.png"));
 			Player p = null; for (Player x : f.players) if (x.getId() == 39216) p = x;
 			final Player pp = p;
 			dialog(new Runnable() { public void run() { GdbDialogs.face(ed[0], g, pp); } }, new File(a[1], "face.png"));

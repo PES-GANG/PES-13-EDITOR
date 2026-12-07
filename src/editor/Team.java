@@ -7,7 +7,7 @@ public class Team {
 	public static final String[] LANG_NAMES = { "Lang 0", "Lang 1", "Lang 2", "Lang 3", "Lang 4", "Japanese",
 			"Lang 6", "Lang 7", "Lang 8", "Lang 9", "Lang 10", "Lang 11", "Russian", "Greek", "Lang 14", "Lang 15",
 			"Lang 16", "Lang 17", "Lang 18", "Lang 19" };
-	public static final String[] KIT_NAMES = { "Home", "Away", "Goalkeeper" };
+	public static final String[] KIT_NAMES = { "Goalkeeper", "Home", "Away" };
 
 	public final EditFile file;
 	public final int id;
