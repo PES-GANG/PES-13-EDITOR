@@ -16,7 +16,7 @@ Editor for **Pro Evolution Soccer 2013 (PC)** (`EDIT.bin`, `dt04.img` / `dt0f.im
 - **Safe by design**: automatic `.bak` backups before writing; never modifies `.img` files directly (uses Kitserver `afs2fs`).
 
 ## Download
-The latest built jar is in [`releases/`](releases/) (`PES2013.Editor.<version>.AIo.jar`, Java 8 or newer).
+Before dowloanding releases check the code if something is updates or hidden.
 
 ## Build & Run (JDK 8+)
 - **Windows (PowerShell)**: `.\build.ps1` → `dist\PES2013.Editor.<VERSION>.AIo.jar`
