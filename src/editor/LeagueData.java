@@ -103,7 +103,7 @@ public class LeagueData {
 		if (g.contains("africa") || g.contains("áfrica")) return ENTRIES[20]; // African Cup
 		if (g.contains("south america") || g.contains("sudam") || g.contains("north and central")) return ENTRIES[21]; // American Cup
 		if (g.contains("asia") || g.contains("ocean")) return ENTRIES[22]; // Asia-Oceanian Cup
-		if (g.contains("latin american") || g.contains("latinoam")) return ENTRIES[25]; // Copa Libertadores
+		if (g.contains("libertadores") || g.contains("latin american") || g.contains("latinoam")) return ENTRIES[25]; // Copa Libertadores
 		if (g.contains("classic") || g.contains("clásic")) return ENTRIES[23]; // International Cup
 		return ENTRIES[0];
 	}

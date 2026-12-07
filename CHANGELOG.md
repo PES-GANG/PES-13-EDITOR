@@ -1,5 +1,9 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.29
+- Fixed competition logo lookup for *Copa Libertadores 2012* / *Copa Libertadores 2013* headers in the Teams tab
+  (was falling back to English League logo).
+
 ## 0.0.28
 - **Full support for both PES 2013 1.00 and 1.04 + Data Pack 6.0 (`dt0f.img`)**:
   - **1.00 (no DLC 6.0)**: loads *Copa Libertadores* (2012) from `img\dt04.img` (`#36, #38–#43`) and emblems from
