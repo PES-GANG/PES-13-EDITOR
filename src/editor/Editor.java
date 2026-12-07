@@ -90,6 +90,7 @@ public class Editor extends JFrame {
 
 	private JMenuBar menus() {
 		JMenuBar bar = new JMenuBar();
+		javax.swing.ToolTipManager.sharedInstance().setDismissDelay(60000);
 		JMenu fm = new JMenu("File");
 		fm.add(item("Open...", KeyEvent.VK_O, new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
@@ -120,17 +121,30 @@ public class Editor extends JFrame {
 			}
 		}));
 		JMenu tm = new JMenu("Tools");
-		tm.add(item("Export players to CSV...", 0, new ActionListener() {
-			public void actionPerformed(ActionEvent e) {
-				exportCsv();
-			}
-		}));
-		tm.addSeparator();
-		tm.add(item("Edit league groups (leagues.txt)...", 0, new ActionListener() {
+		JMenuItem leaguesItem = item("Edit league groups (leagues.txt)...", 0, new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				editLeagues();
 			}
-		}));
+		});
+		leaguesItem.setToolTipText("<html><body style='width:380px'><b>What it does:</b> changes how teams are grouped and ordered "
+				+ "in the editor's Teams list. It does not change the game.<br><br>"
+				+ "<b>How:</b><br>1. Click here: leagues.txt opens in your text editor.<br>"
+				+ "2. Each [Group name] is followed by team IDs, one per line. Rename groups or move lines between them.<br>"
+				+ "3. Save the text file.<br>4. Click <i>Reload league groups</i> (just below).<br><br>"
+				+ "To go back to the original groups, delete that leagues.txt and reload.</body></html>");
+		tm.add(leaguesItem);
+		JMenuItem reloadItem = item("Reload league groups", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				teamPanel.reloadLeagues();
+				status.setText(" League groups from " + teamPanel.leaguesSource());
+			}
+		});
+		reloadItem.setToolTipText("<html><body style='width:380px'><b>What it does:</b> reads the league groups again and redraws "
+				+ "the Teams list.<br><br><b>What for:</b> to see your changes to leagues.txt without closing the editor.<br><br>"
+				+ "<b>Why:</b> the groups are read only when the files are opened, so saving the text file alone changes nothing "
+				+ "on screen.</body></html>");
+		tm.add(reloadItem);
+		tm.addSeparator();
 		tm.add(item("Kitserver (install, attach, configure)...", 0, new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				KitserverDialog.show(Editor.this);
@@ -139,17 +153,6 @@ public class Editor extends JFrame {
 		tm.add(item("PES 2013 Updater (Patch 1.04 + DLC 6.0)...", 0, new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				UpdaterDialog.show(Editor.this);
-			}
-		}));
-		tm.add(item("Copa Libertadores teams (dt04.img)...", 0, new ActionListener() {
-			public void actionPerformed(ActionEvent e) {
-				SpecialTeamsDialog.show(Editor.this);
-			}
-		}));
-		tm.add(item("Reload league groups", 0, new ActionListener() {
-			public void actionPerformed(ActionEvent e) {
-				teamPanel.reloadLeagues();
-				status.setText(" League groups from " + teamPanel.leaguesSource());
 			}
 		}));
 		tm.addSeparator();
@@ -376,8 +379,7 @@ public class Editor extends JFrame {
 					+ "Safest option and compatible with patches." + (hasKs ? "" : " Kitserver comes bundled in <i>Tools &gt; Kitserver</i>.") + "<br><br>"
 					+ "<b>2. Write directly to " + imgTarget + " (No Kitserver):</b><br>"
 					+ "Replaces only the modified entries inside <tt>" + first.imgFile.getPath() + "</tt> so the game loads them without Kitserver. "
-					+ "An automatic backup is saved in <tt>editor-img-backups\\" + imgTarget + "\\</tt> and can be reverted anytime via "
-					+ "<i>Tools &gt; Copa Libertadores teams &gt; Restore all</i>."
+					+ "An automatic backup is saved in <tt>editor-img-backups\\" + imgTarget + "\\</tt> with the original entries."
 					+ "</body></html>";
 			Object[] content = { new JLabel(html), remember };
 			Object[] opts = hasKs
@@ -425,19 +427,6 @@ public class Editor extends JFrame {
 			return !file.isModified();
 		}
 		return r == JOptionPane.NO_OPTION;
-	}
-
-	private void exportCsv() {
-		if (file == null) return;
-		JFileChooser fc = chooser();
-		fc.setSelectedFile(new File(fc.getCurrentDirectory(), "players.csv"));
-		if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
-		try {
-			CsvExport.write(file, fc.getSelectedFile());
-			status.setText(" Exported " + file.players.size() + " players to " + fc.getSelectedFile().getPath());
-		} catch (IOException e) {
-			JOptionPane.showMessageDialog(this, "Could not export:\n" + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-		}
 	}
 
 	/** Tools > Decrypt / Encrypt: works on any PES 2013 save file and writes a new file next to it. */
@@ -594,7 +583,7 @@ public class Editor extends JFrame {
 			if (!f.exists()) {
 				String src = teamPanel.leaguesSource();
 				if (file != null) {
-					Files.write(f.toPath(), Leagues.load(null).toText(file, src).getBytes("UTF-8"));
+					Files.write(f.toPath(), teamPanel.leagues().toText(file, src).getBytes("UTF-8"));
 				} else {
 					InputStream in = Editor.class.getResourceAsStream("/editor/leagues.txt");
 					Files.copy(in, f.toPath());

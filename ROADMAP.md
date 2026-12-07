@@ -21,7 +21,7 @@ Estado de cada función del PES Editor AIo (PES 6) en PES Editor 2013 AIo. Los "
 | Cánticos y callnames (AFS + ADX) | ❌ | En PES 2013 el sonido está en .img; formato de audio por confirmar (¿AWB/ADX?) |
 | Instalar módulos de kitserver | ❌ | Kitserver 13 ya está instalado en el juego del usuario (`kitserver\`) |
 | Carpetas por parche (`PES6_patches.properties`) | parcial | El editor recuerda la última carpeta |
-| Exportar CSV | ✅ 0.0.1 | Importar CSV |
+| Exportar CSV | Quitado en 0.0.38 (queda *Export player*) | |
 | Descifrar/cifrar archivos sueltos | ✅ 0.0.1 (nuevo en 2013) | |
 
 ## Pendiente siguiente (después de 0.0.13)

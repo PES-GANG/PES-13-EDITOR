@@ -253,6 +253,7 @@ public class Leagues {
 		StringBuilder sb = new StringBuilder("# Team groups for the Teams tab of PES Editor 2013 AIo (made from " + from + ").\r\n"
 				+ "# [Group name] then one team ID per line; text after # is ignored. Rename or move groups and teams freely.\r\n\r\n");
 		for (Map.Entry<String, List<Team>> g : arrange(f).entrySet()) {
+			if (g.getValue().get(0).isLibertadores()) continue;
 			sb.append('[').append(g.getKey()).append("]\r\n");
 			for (Team t : g.getValue()) sb.append(t.id).append("  # ").append(t.getName()).append("\r\n");
 			sb.append("\r\n");

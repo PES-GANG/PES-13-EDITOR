@@ -419,6 +419,11 @@ public class TeamPanel extends JPanel {
 		fill();
 	}
 
+	/** The groups shown now in the team list. */
+	Leagues leagues() {
+		return leagues;
+	}
+
 	public String leaguesSource() {
 		return leagues.source;
 	}

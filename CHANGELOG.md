@@ -1,5 +1,11 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.38
+- **Tools menu cleanup**: removed *Export players to CSV* and *Copa Libertadores teams* (the teams are edited in the
+  Teams tab). The dialog's *Restore all* is gone with it; `editor-img-backups\` is still written.
+- *Reload league groups* now sits under *Edit league groups*; both explain themselves on mouse-over.
+- A new `leagues.txt` now starts from the groups on screen (it started from the built-in list).
+
 ## 0.0.37
 - **Game kits without Kitserver**: *Kits > Import PNG* and team import write inside `dt0c.img` / `dt0f.img` keeping each
   entry's 2048 B sector count (the old direct write could shrink or append an entry, which shifts the rest).
