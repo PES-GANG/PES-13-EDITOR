@@ -1,5 +1,12 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.32
+- **Fixed match crash when importing `.pes13team` players with empty 3D appearance (`bytes 166..215` all zero, e.g.
+  converted from Football Life / OTPE)**: leaving `faceId=0, hairId=0, stdFace=0, stdHair=0` causes PES 2013 to crash
+  when rendering players on the pitch. `TeamIO` now automatically preserves the target player's valid 3D appearance
+  (or copies a valid template appearance for newly created player slots) whenever an imported player record has empty
+  appearance bytes.
+
 ## 0.0.31
 - **Sync second Libertadores team-name table (`#41` in `dt04.img`, `#1990` / `#1999` in `dt0f.img`)**: `sub[3]`
   holds a second `38 x 152 B` copy of each team's name (72 B) and short name (72 B). Saving name changes now updates

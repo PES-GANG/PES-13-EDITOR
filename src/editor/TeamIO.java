@@ -51,10 +51,36 @@ public class TeamIO {
 		return into.getName() + " imported" + face + ".";
 	}
 
+	/** True when a 228-byte player record has no 3D appearance data (bytes 166..215 all zero, e.g. from OTPE). */
+	static boolean hasEmptyAppearance(byte[] rec) {
+		if (rec == null || rec.length < EditFile.PLAYER_SIZE) return true;
+		for (int i = 166; i < 216; i++) {
+			if (rec[i] != 0) return false;
+		}
+		return true;
+	}
+
+	/** Copies valid 3D appearance (bytes 166..215 + stdFace bit 5 of byte 218) from a template record. */
+	static void applyTemplateAppearance(byte[] rec, byte[] tplBuf, int tplAdr) {
+		System.arraycopy(tplBuf, tplAdr + 166, rec, 166, 50);
+		rec[218] = (byte) ((rec[218] & ~0x20) | (tplBuf[tplAdr + 218] & 0x20));
+	}
+
 	static void copyPlayerRecord(byte[] rec, Player into) {
 		byte[] d = into.buf();
 		int id = into.getId();
+		boolean preserveApp = hasEmptyAppearance(rec);
+		byte[] oldApp = null;
+		int oldStdFace = 0;
+		if (preserveApp) {
+			oldApp = slice(d, into.adr + 166, 50);
+			oldStdFace = d[into.adr + 218] & 0x20;
+		}
 		System.arraycopy(rec, 0, d, into.adr, EditFile.PLAYER_SIZE);
+		if (preserveApp) {
+			System.arraycopy(oldApp, 0, d, into.adr + 166, 50);
+			d[into.adr + 218] = (byte) ((d[into.adr + 218] & ~0x20) | oldStdFace);
+		}
 		EditFile.put32(d, into.adr, id);
 		EditFile.put32(d, into.adr + 112, id);
 		into.markModified();
@@ -252,6 +278,11 @@ public class TeamIO {
 			byte[] r = e.get("players/" + i + ".bin");
 			if (r != null && r.length == EditFile.PLAYER_SIZE) slots.add(i);
 		}
+		// Find a valid template player for 3D appearance in case new players have empty appearance bytes (166..215)
+		Player appTpl = t.player(0);
+		if (appTpl == null && t.isLibertadores() && !t.special.playerList.isEmpty()) appTpl = t.special.playerList.get(0);
+		if (appTpl == null && !f.players.isEmpty()) appTpl = f.players.get(0);
+
 		// Replace existing squad players in-place; only create new player slots when the imported squad has more players.
 		Set<Player> used = new HashSet<Player>();
 		List<Player> targets = new ArrayList<Player>();
@@ -266,16 +297,21 @@ public class TeamIO {
 				targets.add(cur);
 				used.add(cur);
 			} else {
+				byte[] recUse = rec;
+				if (hasEmptyAppearance(rec) && appTpl != null) {
+					recUse = rec.clone();
+					applyTemplateAppearance(recUse, appTpl.buf(), appTpl.adr);
+				}
 				Player added;
 				if (t.isLibertadores()) {
-					added = t.special.createPlayer(f, rec, f.nextFreePlayerId());
+					added = t.special.createPlayer(f, recUse, f.nextFreePlayerId());
 				} else {
-					added = f.createPlayer(rec);
+					added = f.createPlayer(recUse);
 					if (added == null) {
 						// Only if all 12,000 EDIT.bin slots are full, fall back to a free agent
 						for (Player fa : f.freeAgents()) {
 							if (!fa.isLibertadores() && !used.contains(fa)) {
-								copyPlayerRecord(rec, fa);
+								copyPlayerRecord(recUse, fa);
 								added = fa;
 								break;
 							}
