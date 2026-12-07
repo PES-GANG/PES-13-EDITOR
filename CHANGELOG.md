@@ -1,5 +1,11 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.31
+- **Sync second Libertadores team-name table (`#41` in `dt04.img`, `#1990` / `#1999` in `dt0f.img`)**: `sub[3]`
+  holds a second `38 x 152 B` copy of each team's name (72 B) and short name (72 B). Saving name changes now updates
+  both `#39`/`#1988`/`#1997` and `#41`/`#1990`/`#1999` (via afs2fs or direct `.img`, and included in `Restore all`)
+  so the old team name (e.g. Juan Aurich) no longer appears in-game.
+
 ## 0.0.30
 - **Fixed in-game crash when playing with an imported Copa Libertadores team in DLC 6.0 (`dt0f.img`)**:
   - Syncs the DLC 6.0 player-ID index table (`dt0f.img #1984` for Libertadores 2012, `#1993` for Libertadores 2013)
