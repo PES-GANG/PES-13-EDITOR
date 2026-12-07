@@ -1,5 +1,17 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.28
+- **Full support for both PES 2013 1.00 and 1.04 + Data Pack 6.0 (`dt0f.img`)**:
+  - **1.00 (no DLC 6.0)**: loads *Copa Libertadores* (2012) from `img\dt04.img` (`#36, #38–#43`) and emblems from
+    `dt04.img #77`, as before.
+  - **1.04 + DLC 6.0** (auto-detected from `C:\ProgramData\KONAMI\Pro Evolution Soccer 2013\download\dt0f.img` or
+    `img\dt0f.img`): loads **both** *Copa Libertadores 2012* (`dt0f.img #1985–#1992`, 953 players) and *Copa
+    Libertadores 2013* (`dt0f.img #1994–#2001`, 1,088 players — Huachipato, Deportes Iquique, Newell's Old Boys,
+    Tigre, Atlético Mineiro, etc.) as first-class teams, with emblems from `dt0f.img #2739` (417 emblems).
+- **DLC 6.0 kit textures (`dt0f.img` entries 2741–2996)**: `GameKits` now decodes, exports, imports and restores
+  kit bases `256..383` from `dt0f.img` (`2741 + 2·(base - 256)`), covering all 38 Copa Libertadores 2013 kits
+  (bases `346..383`) and all DLC 6.0 updated club kits (`256..345`) in addition to `dt0c.img` (`0..255`).
+
 ## 0.0.27
 - **Tools > PES 2013 Updater (Patch 1.04 + DLC 6.0)...**: installs Patch 1.04 (`.exe`/`.dll`) first into the game
   folder already configured in the editor, and then copies Data Pack 6.0 (`dt0f.img`) into

@@ -40,8 +40,10 @@ public class EditFile {
 	public final Map<Integer, Player> playerById = new HashMap<Integer, Player>();
 	public final List<Team> teams = new ArrayList<Team>();
 	public final Map<Integer, Team> teamById = new HashMap<Integer, Team>();
-	/** Optional Copa Libertadores database loaded from dt04.img (entries 36, 38, 39, 40, 43). */
+	/** First Copa Libertadores DB (kept for compatibility). */
 	public SpecialTeams libertadores;
+	/** All loaded Copa Libertadores DBs: [Lib 2012] on 1.00, or [Lib 2012, Lib 2013] on 1.04 + DLC 6.0. */
+	public final List<SpecialTeams> libertadoresList = new ArrayList<SpecialTeams>();
 
 	public static EditFile load(File f) throws IOException {
 		byte[] b = Files.readAllBytes(f.toPath());
@@ -107,23 +109,18 @@ public class EditFile {
 		attachLibertadores();
 	}
 
-	/** Loads Copa Libertadores teams from dt04.img in the game folder (silent no-op if unavailable). */
+	/** Loads Copa Libertadores DBs (dt04.img on 1.00; dt0f.img Lib 2012 + Lib 2013 on 1.04 + DLC 6.0). */
 	public boolean loadLibertadores(File game) {
-		if (game == null || !new File(new File(game, "img"), SpecialTeams.IMG).isFile()) {
-			libertadores = null;
-			detachLibertadores();
-			return false;
-		}
-		try {
-			libertadores = new SpecialTeams(game, this);
-			detachLibertadores();
-			attachLibertadores();
-			return true;
-		} catch (IOException e) {
-			libertadores = null;
-			detachLibertadores();
-			return false;
-		}
+		libertadoresList.clear();
+		libertadores = null;
+		detachLibertadores();
+		if (game == null) return false;
+		List<SpecialTeams> loaded = SpecialTeams.loadAll(game, this);
+		if (loaded.isEmpty()) return false;
+		libertadoresList.addAll(loaded);
+		libertadores = loaded.get(0);
+		attachLibertadores();
+		return true;
 	}
 
 	private void detachLibertadores() {
@@ -137,10 +134,11 @@ public class EditFile {
 	}
 
 	private void attachLibertadores() {
-		if (libertadores == null) return;
-		for (Team t : libertadores.teams) {
-			teams.add(t);
-			if (!teamById.containsKey(t.id)) teamById.put(t.id, t);
+		for (SpecialTeams st : libertadoresList) {
+			for (Team t : st.teams) {
+				teams.add(t);
+				if (!teamById.containsKey(t.id)) teamById.put(t.id, t);
+			}
 		}
 	}
 
@@ -148,12 +146,20 @@ public class EditFile {
 	public int nextFreePlayerId() {
 		int max = 50000;
 		for (int id : playerById.keySet()) if (id > max && id < 0x70000000) max = id;
-		if (libertadores != null) {
-			for (int id : libertadores.playerById.keySet()) if (id > max && id < 0x70000000) max = id;
+		for (SpecialTeams st : libertadoresList) {
+			for (int id : st.playerById.keySet()) if (id > max && id < 0x70000000) max = id;
 		}
 		int id = max + 1;
-		while (playerById.containsKey(id) || (libertadores != null && libertadores.playerById.containsKey(id))) id++;
+		while (hasPlayerId(id)) id++;
 		return id;
+	}
+
+	private boolean hasPlayerId(int id) {
+		if (playerById.containsKey(id)) return true;
+		for (SpecialTeams st : libertadoresList) {
+			if (st.playerById.containsKey(id)) return true;
+		}
+		return false;
 	}
 
 	/** Creates a new player in the first empty EDIT.bin slot (out of 12,000) with a fresh ID, or null if full. */
@@ -199,10 +205,13 @@ public class EditFile {
 
 	/** All players: EDIT.bin players plus Libertadores-only players (no duplicate IDs). */
 	public List<Player> allPlayers() {
-		if (libertadores == null) return players;
+		if (libertadoresList.isEmpty()) return players;
 		List<Player> r = new ArrayList<Player>(players);
-		for (Player p : libertadores.playerList) {
-			if (!playerById.containsKey(p.getId())) r.add(p);
+		java.util.Set<Integer> seen = new java.util.HashSet<Integer>(playerById.keySet());
+		for (SpecialTeams st : libertadoresList) {
+			for (Player p : st.playerList) {
+				if (seen.add(p.getId())) r.add(p);
+			}
 		}
 		return r;
 	}
@@ -225,7 +234,10 @@ public class EditFile {
 	}
 
 	public boolean isLibertadoresModified() {
-		return libertadores != null && libertadores.isModified();
+		for (SpecialTeams st : libertadoresList) {
+			if (st.isModified()) return true;
+		}
+		return false;
 	}
 
 	public boolean isModified() {

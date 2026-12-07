@@ -10,23 +10,35 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The 38 licensed Copa Libertadores teams (and Arsenal), which are not in EDIT.bin: the game keeps
- * them in a separate database inside dt04.img (entries 36, 38, 39, 40, 42, 43), each after a 32-byte
- * TexContainer header. Changes are written back through kitserver afs2fs (never into dt04.img).
- * See docs/17 in pes-2013-conocimietnos.
+ * Copa Libertadores team databases, which are kept apart from EDIT.bin:
+ * - PES 2013 1.00 (no DLC 6.0): Copa Libertadores 2012 in img\dt04.img (#36, #38, #39, #40, #42, #43).
+ * - PES 2013 1.04 + DLC 6.0 (dt0f.img in ProgramData\...\download or img\ or afs2fs):
+ *     * Copa Libertadores 2012 (updated) in dt0f.img (#1985, #1987, #1988, #1989, #1991, #1992)
+ *     * Copa Libertadores 2013 (new)     in dt0f.img (#1994, #1996, #1997, #1998, #2000, #2001)
+ * Changes are saved via kitserver afs2fs or directly to the .img (with automatic backups). See docs/17.
  */
 public class SpecialTeams {
-	public static final String IMG = "dt04.img";
+	public static final String IMG = "dt04.img", DLC_IMG = "dt0f.img";
 	public static final int PLAYERS_ENTRY = 36, TACTICS_ENTRY = 38, NAMES_ENTRY = 39, SQUADS_ENTRY = 40,
 			LIST_ENTRY = 42, KITS_ENTRY = 43;
+	public static final int DLC12_PLAYERS = 1985, DLC12_TACTICS = 1987, DLC12_NAMES = 1988, DLC12_SQUADS = 1989,
+			DLC12_LIST = 1991, DLC12_KITS = 1992;
+	public static final int DLC13_PLAYERS = 1994, DLC13_TACTICS = 1996, DLC13_NAMES = 1997, DLC13_SQUADS = 1998,
+			DLC13_LIST = 2000, DLC13_KITS = 2001;
 	public static final int NAMES = NAMES_ENTRY, LIST = LIST_ENTRY; // kept for compatibility
 	public static final int HEAD = 32, REC = 1460, NAME = 72, LANGS = 20, TACTICS_SIZE = 132;
 	private static final Charset UTF8 = Charset.forName("UTF-8");
 
 	public final File game;
 	public final Afs2fs afs2fs;
-	private Afs imgCache;
+	public final String label;       // e.g. "Copa Libertadores 2012" or "Copa Libertadores 2013"
+	public final String shortLabel;  // e.g. "Lib 2012" or "Lib 2013"
+	public final String imgName;     // "dt04.img" or "dt0f.img"
+	public final File imgFile;       // physical .img path (img\dt04.img or ProgramData\...\download\dt0f.img)
+	public final String filePrefix;  // "libertadores" or "libertadores2013"
+	public final int playersEntry, tacticsEntry, namesEntry, squadsEntry, listEntry, kitsEntry;
 
+	private Afs imgCache;
 	private byte[] rawPlayers, rawTactics, rawNames, rawSquads, rawKits;
 	public byte[] players, tactics, names, squads, kits;
 	private boolean modPlayers, modTactics, modNames, modSquads, modKits;
@@ -38,42 +50,113 @@ public class SpecialTeams {
 	public final List<Team> teams = new ArrayList<Team>();
 	public final Map<Integer, Team> teamById = new HashMap<Integer, Team>();
 
-	/** Standalone constructor (e.g. for Tools > Copa Libertadores teams). */
+	/** Finds the DLC 6.0 dt0f.img (containing Libertadores 2013 entry #1997), or null when on 1.00 / no DLC 6.0. */
+	public static File findDlc60File(File game) {
+		File[] candidates = {
+			new File(UpdaterDialog.dlcDownloadDir(), DLC_IMG),
+			game == null ? null : new File(new File(game, "img"), DLC_IMG)
+		};
+		for (File f : candidates) {
+			if (f == null || !f.isFile()) continue;
+			try {
+				Afs a = new Afs(f);
+				if (a.count() > DLC13_KITS && a.size[DLC13_NAMES] > 0) return f;
+			} catch (IOException e) {
+				// ignore
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Loads all available Libertadores databases for this installation:
+	 * - On 1.04 + DLC 6.0: Copa Libertadores 2012 (dt0f #1985..1992) + Copa Libertadores 2013 (dt0f #1994..2001).
+	 * - On 1.00 (no DLC 6.0): Copa Libertadores (dt04 #36..43).
+	 */
+	public static List<SpecialTeams> loadAll(File game, EditFile editFile) {
+		List<SpecialTeams> out = new ArrayList<SpecialTeams>();
+		if (game == null) return out;
+		File dlc = findDlc60File(game);
+		if (dlc != null) {
+			try {
+				out.add(new SpecialTeams(game, editFile, "Copa Libertadores 2012", "Lib 2012", DLC_IMG, dlc, "libertadores2012",
+						DLC12_PLAYERS, DLC12_TACTICS, DLC12_NAMES, DLC12_SQUADS, DLC12_LIST, DLC12_KITS));
+			} catch (IOException e) {
+				// fallback below if needed
+			}
+			try {
+				out.add(new SpecialTeams(game, editFile, "Copa Libertadores 2013", "Lib 2013", DLC_IMG, dlc, "libertadores2013",
+						DLC13_PLAYERS, DLC13_TACTICS, DLC13_NAMES, DLC13_SQUADS, DLC13_LIST, DLC13_KITS));
+			} catch (IOException e) {
+				// ignore
+			}
+			if (!out.isEmpty()) return out;
+		}
+		File dt04 = new File(new File(game, "img"), IMG);
+		if (dt04.isFile()) {
+			try {
+				out.add(new SpecialTeams(game, editFile, "Copa Libertadores", "Libertadores", IMG, dt04, "libertadores",
+						PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, LIST_ENTRY, KITS_ENTRY));
+			} catch (IOException e) {
+				// ignore
+			}
+		}
+		return out;
+	}
+
+	/** Standalone constructor (default dt04.img Libertadores 2012). */
 	public SpecialTeams(File game) throws IOException {
 		this(game, null);
 	}
 
-	/** Full constructor attached to an open EditFile so Libertadores teams act as first-class teams. */
+	/** Default constructor for dt04.img Libertadores 2012. */
 	public SpecialTeams(File game, EditFile editFile) throws IOException {
+		this(game, editFile, "Copa Libertadores", "Libertadores", IMG, new File(new File(game, "img"), IMG), "libertadores",
+				PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, LIST_ENTRY, KITS_ENTRY);
+	}
+
+	public SpecialTeams(File game, EditFile editFile, String label, String shortLabel, String imgName, File imgFile,
+			String filePrefix, int playersEntry, int tacticsEntry, int namesEntry, int squadsEntry, int listEntry,
+			int kitsEntry) throws IOException {
 		this.game = game;
 		this.afs2fs = new Afs2fs(game);
+		this.label = label;
+		this.shortLabel = shortLabel;
+		this.imgName = imgName;
+		this.imgFile = imgFile;
+		this.filePrefix = filePrefix;
+		this.playersEntry = playersEntry;
+		this.tacticsEntry = tacticsEntry;
+		this.namesEntry = namesEntry;
+		this.squadsEntry = squadsEntry;
+		this.listEntry = listEntry;
+		this.kitsEntry = kitsEntry;
 
-		rawNames = readEntry(NAMES_ENTRY);
+		rawNames = readEntry(namesEntry);
 		names = Afs.unpack(rawNames);
-		rawSquads = readEntry(SQUADS_ENTRY);
+		rawSquads = readEntry(squadsEntry);
 		squads = Afs.unpack(rawSquads);
-		rawKits = readEntry(KITS_ENTRY);
+		rawKits = readEntry(kitsEntry);
 		kits = Afs.unpack(rawKits);
-		rawTactics = readEntry(TACTICS_ENTRY);
+		rawTactics = readEntry(tacticsEntry);
 		tactics = Afs.unpack(rawTactics);
-		rawPlayers = readEntry(PLAYERS_ENTRY);
+		rawPlayers = readEntry(playersEntry);
 		players = Afs.unpack(rawPlayers);
 
 		index(editFile);
-		if (ids.isEmpty()) throw new IOException(IMG + " entry " + NAMES_ENTRY + " has no team names.");
+		if (ids.isEmpty()) throw new IOException(imgName + " entry " + namesEntry + " has no team names.");
 	}
 
 	private byte[] readEntry(int entry) throws IOException {
-		File ov = afs2fs.override(IMG, entry);
+		File ov = afs2fs.override(imgName, entry);
 		if (ov != null) return Files.readAllBytes(ov.toPath());
 		return img().raw(entry);
 	}
 
 	private Afs img() throws IOException {
 		if (imgCache == null) {
-			File f = new File(new File(game, "img"), IMG);
-			if (!f.isFile()) throw new IOException("No " + IMG + " in " + game + "\\img.");
-			imgCache = new Afs(f);
+			if (imgFile == null || !imgFile.isFile()) throw new IOException("No " + imgName + " at " + imgFile);
+			imgCache = new Afs(imgFile);
 		}
 		return imgCache;
 	}
@@ -93,7 +176,6 @@ public class SpecialTeams {
 		teams.clear();
 		teamById.clear();
 
-		// Players (#36, 228 bytes each, sorted by id; slot 0 is empty id=0)
 		int pEnd = payloadEnd(players);
 		for (int o = HEAD, idx = 0; o + EditFile.PLAYER_SIZE <= pEnd; o += EditFile.PLAYER_SIZE, idx++) {
 			int pid = EditFile.s32(players, o);
@@ -104,7 +186,6 @@ public class SpecialTeams {
 			}
 		}
 
-		// Index squads (#40), kits (#43), tactics (#38) by team id
 		Map<Integer, Integer> squadAdr = new HashMap<Integer, Integer>();
 		int sEnd = payloadEnd(squads);
 		for (int o = HEAD; o + EditFile.SQUAD_SIZE <= sEnd; o += EditFile.SQUAD_SIZE) {
@@ -124,7 +205,6 @@ public class SpecialTeams {
 			if (id > 0 && !tacAdr.containsKey(id)) tacAdr.put(id, o);
 		}
 
-		// Names (#39, 1460 bytes each) define the 38 Libertadores teams in game order
 		int nEnd = payloadEnd(names);
 		for (int o = HEAD; o + REC <= nEnd; o += REC) {
 			int id = Afs.le16(names, o + 1444);
@@ -142,10 +222,7 @@ public class SpecialTeams {
 		}
 	}
 
-	/**
-	 * Ensures a player's 228-byte record exists in dt04.img #36 (inserting it in sorted order by ID
-	 * so binary search in pes2013.exe keeps working). Returns the Libertadores Player object.
-	 */
+	/** Ensures a player's 228-byte record exists in this DB's players entry (sorted by ID). */
 	public Player ensurePlayer(Player src) {
 		int pid = src.getId();
 		Player existing = playerById.get(pid);
@@ -153,7 +230,7 @@ public class SpecialTeams {
 		return insertPlayerRecord(src.file, src.buf(), src.adr, pid);
 	}
 
-	/** Creates a brand new player record in dt04.img #36 with the given fresh ID (kept sorted by ID). */
+	/** Creates a brand new player record in this DB's players entry with the given fresh ID (kept sorted by ID). */
 	public Player createPlayer(EditFile ef, byte[] rec228, int newId) {
 		byte[] copy = rec228.clone();
 		EditFile.put32(copy, 0, newId);
@@ -213,37 +290,37 @@ public class SpecialTeams {
 		return afs2fs.available() && afs2fs.writeRoot() != null;
 	}
 
-	/** Saves only the modified Libertadores entries to afs2fs; returns the list of files written. */
+	/** Saves only the modified entries of this DB to afs2fs; returns the list of files written. */
 	public List<File> saveAll() throws IOException {
 		List<File> written = new ArrayList<File>();
 		if (!isModified()) return written;
-		if (!canWrite()) throw new IOException("The game folder has no kitserver/afs2fs to write Copa Libertadores changes to.");
+		if (!canWrite()) throw new IOException("The game folder has no kitserver/afs2fs to write " + label + " changes to.");
 		if (modPlayers) {
-			File f = afs2fs.write(IMG, PLAYERS_ENTRY, "libertadores-players", Afs.repackLike(rawPlayers, players));
+			File f = afs2fs.write(imgName, playersEntry, filePrefix + "-players", Afs.repackLike(rawPlayers, players));
 			rawPlayers = Files.readAllBytes(f.toPath());
 			modPlayers = false;
 			written.add(f);
 		}
 		if (modTactics) {
-			File f = afs2fs.write(IMG, TACTICS_ENTRY, "libertadores-tactics", Afs.repackLike(rawTactics, tactics));
+			File f = afs2fs.write(imgName, tacticsEntry, filePrefix + "-tactics", Afs.repackLike(rawTactics, tactics));
 			rawTactics = Files.readAllBytes(f.toPath());
 			modTactics = false;
 			written.add(f);
 		}
 		if (modNames) {
-			File f = afs2fs.write(IMG, NAMES_ENTRY, "libertadores-names", Afs.repackLike(rawNames, names));
+			File f = afs2fs.write(imgName, namesEntry, filePrefix + "-names", Afs.repackLike(rawNames, names));
 			rawNames = Files.readAllBytes(f.toPath());
 			modNames = false;
 			written.add(f);
 		}
 		if (modSquads) {
-			File f = afs2fs.write(IMG, SQUADS_ENTRY, "libertadores-squads", Afs.repackLike(rawSquads, squads));
+			File f = afs2fs.write(imgName, squadsEntry, filePrefix + "-squads", Afs.repackLike(rawSquads, squads));
 			rawSquads = Files.readAllBytes(f.toPath());
 			modSquads = false;
 			written.add(f);
 		}
 		if (modKits) {
-			File f = afs2fs.write(IMG, KITS_ENTRY, "libertadores-kits", Afs.repackLike(rawKits, kits));
+			File f = afs2fs.write(imgName, kitsEntry, filePrefix + "-kits", Afs.repackLike(rawKits, kits));
 			rawKits = Files.readAllBytes(f.toPath());
 			modKits = false;
 			written.add(f);
@@ -252,14 +329,14 @@ public class SpecialTeams {
 	}
 
 	public File imgBackupDir() {
-		return new File(new File(game, "editor-img-backups"), IMG);
+		return new File(new File(game, "editor-img-backups"), imgName);
 	}
 
 	public boolean canWriteDirect() {
-		return new File(new File(game, "img"), IMG).isFile();
+		return imgFile != null && imgFile.isFile();
 	}
 
-	/** Saves only the modified Libertadores entries directly into img\dt04.img (with backups in editor-img-backups). */
+	/** Saves only the modified entries directly into imgFile (dt04.img or download\dt0f.img) with backups. */
 	public List<Integer> saveDirectToImg() throws IOException {
 		List<Integer> written = new ArrayList<Integer>();
 		if (!isModified()) return written;
@@ -267,54 +344,57 @@ public class SpecialTeams {
 		File bak = imgBackupDir();
 		if (modPlayers) {
 			byte[] p = Afs.repackLike(rawPlayers, players);
-			afs.writeEntry(PLAYERS_ENTRY, p, bak);
+			afs.writeEntry(playersEntry, p, bak);
 			rawPlayers = p;
 			modPlayers = false;
-			written.add(PLAYERS_ENTRY);
+			written.add(playersEntry);
 		}
 		if (modTactics) {
 			byte[] p = Afs.repackLike(rawTactics, tactics);
-			afs.writeEntry(TACTICS_ENTRY, p, bak);
+			afs.writeEntry(tacticsEntry, p, bak);
 			rawTactics = p;
 			modTactics = false;
-			written.add(TACTICS_ENTRY);
+			written.add(tacticsEntry);
 		}
 		if (modNames) {
 			byte[] p = Afs.repackLike(rawNames, names);
-			afs.writeEntry(NAMES_ENTRY, p, bak);
+			afs.writeEntry(namesEntry, p, bak);
 			rawNames = p;
 			modNames = false;
-			written.add(NAMES_ENTRY);
+			written.add(namesEntry);
 		}
 		if (modSquads) {
 			byte[] p = Afs.repackLike(rawSquads, squads);
-			afs.writeEntry(SQUADS_ENTRY, p, bak);
+			afs.writeEntry(squadsEntry, p, bak);
 			rawSquads = p;
 			modSquads = false;
-			written.add(SQUADS_ENTRY);
+			written.add(squadsEntry);
 		}
 		if (modKits) {
 			byte[] p = Afs.repackLike(rawKits, kits);
-			afs.writeEntry(KITS_ENTRY, p, bak);
+			afs.writeEntry(kitsEntry, p, bak);
 			rawKits = p;
 			modKits = false;
-			written.add(KITS_ENTRY);
+			written.add(kitsEntry);
 		}
 		return written;
 	}
 
-	/** Restores all afs2fs overrides and any direct dt04.img backups for the Libertadores entries (36, 38, 39, 40, 43). */
+	private int[] allEntries() {
+		return new int[] { playersEntry, tacticsEntry, namesEntry, squadsEntry, kitsEntry };
+	}
+
+	/** Restores all afs2fs overrides and any direct .img backups for this DB's 5 entries. */
 	public List<File> restoreAll() throws IOException {
 		List<File> restored = new ArrayList<File>();
-		int[] entries = { PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, KITS_ENTRY };
-		for (int e : entries) {
-			File f = afs2fs.remove(IMG, e);
+		for (int e : allEntries()) {
+			File f = afs2fs.remove(imgName, e);
 			if (f != null) restored.add(f);
 		}
 		File bak = imgBackupDir();
 		if (bak.isDirectory() && canWriteDirect()) {
 			Afs afs = img();
-			for (int e : entries) {
+			for (int e : allEntries()) {
 				if (afs.restoreEntry(e, bak)) restored.add(new File(bak, e + ".bin"));
 			}
 		}
@@ -323,9 +403,8 @@ public class SpecialTeams {
 
 	public int overrideCount() {
 		int n = 0;
-		int[] entries = { PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, KITS_ENTRY };
-		for (int e : entries) {
-			if (afs2fs.override(IMG, e) != null) n++;
+		for (int e : allEntries()) {
+			if (afs2fs.override(imgName, e) != null) n++;
 		}
 		return n;
 	}
@@ -333,14 +412,13 @@ public class SpecialTeams {
 	public int directBackupCount() {
 		int n = 0;
 		File bak = imgBackupDir();
-		int[] entries = { PLAYERS_ENTRY, TACTICS_ENTRY, NAMES_ENTRY, SQUADS_ENTRY, KITS_ENTRY };
-		for (int e : entries) {
+		for (int e : allEntries()) {
 			if (new File(bak, e + ".bin").isFile()) n++;
 		}
 		return n;
 	}
 
-	// ---- backwards-compatible helpers for SpecialTeamsDialog ----
+	// ---- helpers for SpecialTeamsDialog ----
 	public int count() {
 		return ids.size();
 	}
@@ -366,7 +444,6 @@ public class SpecialTeams {
 		for (int k = 0; k < len; k++) names[o + k] = k < n ? b[k] : 0;
 	}
 
-	/** Sets the name in every language that uses Latin letters (all but Japanese, Russian and Greek). */
 	public void setName(int i, String s) {
 		for (int l = 0; l < LANGS; l++) {
 			if (l == 5 || l == 12 || l == 13) continue;
@@ -383,14 +460,18 @@ public class SpecialTeams {
 	public File save() throws IOException {
 		modNames = true;
 		List<File> fs = saveAll();
-		return fs.isEmpty() ? afs2fs.override(IMG, NAMES_ENTRY) : fs.get(fs.size() - 1);
+		return fs.isEmpty() ? afs2fs.override(imgName, namesEntry) : fs.get(fs.size() - 1);
 	}
 
 	public File restore() throws IOException {
-		return afs2fs.remove(IMG, NAMES_ENTRY);
+		return afs2fs.remove(imgName, namesEntry);
 	}
 
 	public File override() {
-		return afs2fs.override(IMG, NAMES_ENTRY);
+		return afs2fs.override(imgName, namesEntry);
+	}
+
+	public String toString() {
+		return label + " (" + imgName + " #" + namesEntry + ")";
 	}
 }

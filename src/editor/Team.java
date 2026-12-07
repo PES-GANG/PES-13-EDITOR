@@ -274,6 +274,6 @@ public class Team {
 	}
 
 	public String toString() {
-		return isLibertadores() ? getName() + " [Libertadores]" : getName();
+		return isLibertadores() ? getName() + " [" + special.shortLabel + "]" : getName();
 	}
 }

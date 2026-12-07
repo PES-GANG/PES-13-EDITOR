@@ -40,7 +40,13 @@ public class EmblemPack {
 				r = java.nio.file.Files.readAllBytes(ov.toPath());
 				from = ov;
 			} else {
-				File f = new File(new File(game, "img"), name);
+				// For dt0f.img, check ProgramData\KONAMI\Pro Evolution Soccer 2013\download\dt0f.img (DLC 6.0) before img\dt0f.img
+				File f = null;
+				if ("dt0f.img".equals(name)) {
+					File dlc = new File(UpdaterDialog.dlcDownloadDir(), name);
+					if (dlc.isFile()) f = dlc;
+				}
+				if (f == null) f = new File(new File(game, "img"), name);
 				if (!f.isFile()) continue;
 				Afs a = new Afs(f);
 				if (a.count() <= ent || a.size[ent] <= 0) continue;
@@ -128,11 +134,12 @@ public class EmblemPack {
 		return save();
 	}
 
-	/** Same as setEmblem, but writes directly into img\<imgName> with a backup in editor-img-backups. */
+	/** Same as setEmblem, but writes directly into the source .img with a backup in editor-img-backups. */
 	public File setEmblemDirect(int teamId, BufferedImage im) throws IOException {
 		putEmblemInPack(teamId, im);
 		byte[] out = Afs.repackLike(raw, pack.data);
-		File imgFile = new File(new File(afs2fs.game, "img"), img);
+		File imgFile = (source != null && source.isFile() && source.getName().equalsIgnoreCase(img))
+				? source : new File(new File(afs2fs.game, "img"), img);
 		Afs afs = new Afs(imgFile);
 		File bak = new File(new File(afs2fs.game, "editor-img-backups"), img);
 		afs.writeEntry(entry, out, bak);

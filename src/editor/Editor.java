@@ -298,10 +298,19 @@ public class Editor extends JFrame {
 			transferPanel.setFile(file);
 			cupPanel.setFile(file);
 			tabs.setEnabled(true);
-			int libTeams = hasLib ? file.libertadores.teams.size() : 0;
-			int libPlayers = hasLib ? file.libertadores.playerList.size() : 0;
+			int libTeams = 0, libPlayers = 0;
+			for (SpecialTeams st : file.libertadoresList) {
+				libTeams += st.teams.size();
+				libPlayers += st.playerList.size();
+			}
+			String libNote = "";
+			if (hasLib) {
+				libNote = file.libertadoresList.size() > 1
+						? " + " + libTeams + " Copa Libertadores 2012 & 2013 (" + libPlayers + " players, DLC 6.0)"
+						: " + " + libTeams + " Copa Libertadores (" + libPlayers + " players)";
+			}
 			status.setText(" " + f.getPath() + "   " + file.players.size() + " players, " + (file.teams.size() - libTeams)
-					+ " teams" + (hasLib ? " + " + libTeams + " Copa Libertadores (" + libPlayers + " players)" : "")
+					+ " teams" + libNote
 					+ (file.wasEncrypted ? "" : "   (file was not encrypted)"));
 			updateTitle();
 		} catch (Exception e) {
@@ -346,30 +355,35 @@ public class Editor extends JFrame {
 	 * 2) Direct to img\dt04.img — works without Kitserver, makes automatic backups in editor-img-backups\dt04.img\.
 	 */
 	private String saveLibertadores() throws IOException {
-		SpecialTeams st = file.libertadores;
-		if (st == null || !st.isModified()) return null;
-		boolean hasKs = st.canWrite();
+		java.util.List<SpecialTeams> dirty = new java.util.ArrayList<SpecialTeams>();
+		for (SpecialTeams st : file.libertadoresList) {
+			if (st.isModified()) dirty.add(st);
+		}
+		if (dirty.isEmpty()) return null;
+		SpecialTeams first = dirty.get(0);
+		boolean hasKs = first.canWrite();
 		int mode = libSaveMode;
 		if (mode == 1 && !hasKs) mode = 0;
 		if (mode == 0) {
 			javax.swing.JCheckBox remember = new javax.swing.JCheckBox("Remember my choice for this session", false);
+			String imgTarget = first.imgName;
 			String html = "<html><body style='width:480px'>"
 					+ "<b>How do you want to save Copa Libertadores changes?</b><br><br>"
-					+ "Copa Libertadores teams are not in EDIT.bin — the game reads them from <tt>img\\dt04.img</tt> "
-					+ "(entries #36, #38, #39, #40, #43). You have two options:<br><br>"
+					+ "Copa Libertadores teams are not in EDIT.bin — the game reads them from <tt>" + imgTarget + "</tt> "
+					+ "(dt04.img on 1.00; dt0f.img on 1.04 + DLC 6.0). You have two options:<br><br>"
 					+ "<b>1. Kitserver (afs2fs) — Recommended" + (hasKs ? " (detected)" : " (not installed)") + ":</b><br>"
-					+ "Leaves <tt>dt04.img</tt> untouched and writes loose override files in kitserver. "
+					+ "Leaves <tt>" + imgTarget + "</tt> untouched and writes loose override files in kitserver. "
 					+ "Safest option and compatible with patches." + (hasKs ? "" : " Kitserver comes bundled in <i>Tools &gt; Kitserver</i>.") + "<br><br>"
-					+ "<b>2. Write directly to dt04.img (No Kitserver):</b><br>"
-					+ "Replaces only the modified entries inside <tt>img\\dt04.img</tt> so the game loads them without Kitserver. "
-					+ "An automatic backup is saved in <tt>editor-img-backups\\dt04.img\\</tt> and can be reverted anytime via "
+					+ "<b>2. Write directly to " + imgTarget + " (No Kitserver):</b><br>"
+					+ "Replaces only the modified entries inside <tt>" + first.imgFile.getPath() + "</tt> so the game loads them without Kitserver. "
+					+ "An automatic backup is saved in <tt>editor-img-backups\\" + imgTarget + "\\</tt> and can be reverted anytime via "
 					+ "<i>Tools &gt; Copa Libertadores teams &gt; Restore all</i>."
 					+ "</body></html>";
 			Object[] content = { new JLabel(html), remember };
 			Object[] opts = hasKs
-					? new Object[] { "Kitserver (afs2fs)", "Write directly to dt04.img", "Cancel" }
-					: new Object[] { "Install Kitserver...", "Write directly to dt04.img", "Cancel" };
-			int r = JOptionPane.showOptionDialog(this, content, "Save Copa Libertadores (dt04.img)",
+					? new Object[] { "Kitserver (afs2fs)", "Write directly to " + imgTarget, "Cancel" }
+					: new Object[] { "Install Kitserver...", "Write directly to " + imgTarget, "Cancel" };
+			int r = JOptionPane.showOptionDialog(this, content, "Save Copa Libertadores (" + imgTarget + ")",
 					JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, opts, opts[0]);
 			if (r == 0) {
 				if (hasKs) {
@@ -385,13 +399,14 @@ public class Editor extends JFrame {
 			}
 			if (remember.isSelected()) libSaveMode = mode;
 		}
-		if (mode == 1) {
-			java.util.List<File> fs = st.saveAll();
-			return "Copa Libertadores: saved " + fs.size() + " file(s) via Kitserver (afs2fs).";
-		} else {
-			java.util.List<Integer> es = st.saveDirectToImg();
-			return "Copa Libertadores: wrote " + es.size() + " entry/entries directly to dt04.img (backup in editor-img-backups).";
+		int total = 0;
+		for (SpecialTeams st : dirty) {
+			if (mode == 1) total += st.saveAll().size();
+			else total += st.saveDirectToImg().size();
 		}
+		return mode == 1
+				? "Copa Libertadores: saved " + total + " file(s) via Kitserver (afs2fs)."
+				: "Copa Libertadores: wrote " + total + " entry/entries directly to " + first.imgName + " (backup in editor-img-backups).";
 	}
 
 	private void saveAs() {

@@ -14,21 +14,28 @@ import java.io.IOException;
  * base of the team's record in its own database, dt04.img entry 35 (kit records of 316 bytes from byte 32).
  */
 public class GameKits {
-	public static final String IMG = "dt0c.img";
-	public static final int FIRST = 6358, BASES = 256;
+	public static final String IMG = "dt0c.img", DLC_IMG = "dt0f.img";
+	public static final int FIRST = 6358, BASES = 256, DLC_FIRST = 2741, MAX_BASE = 384;
 	public static final int HOME = 0, AWAY = 1, GK = 2;
 	public static final String[] KIND = { "Home", "Away", "Goalkeeper" };
 
 	private final File game;
 	private final Afs2fs afs2fs;
-	private Afs img;
+	private Afs img, dlcImg;
+	private File dlcFile;
 
 	public GameKits(File game) {
 		this.game = game;
 		this.afs2fs = new Afs2fs(game);
+		this.dlcFile = SpecialTeams.findDlc60File(game);
+	}
+
+	public static String imgOf(int base) {
+		return base >= BASES ? DLC_IMG : IMG;
 	}
 
 	public static int entryOf(int base, int kind) {
+		if (base >= BASES) return DLC_FIRST + 2 * (base - BASES) + (kind == GK ? 0 : 1);
 		return FIRST + 2 * base + (kind == GK ? 0 : 1);
 	}
 
@@ -61,16 +68,22 @@ public class GameKits {
 		return b == null ? -1 : b;
 	}
 
-	/** The base the game uses for a team: the EDIT.bin one, or the database one when the EDIT.bin one has no kit. */
+	/** The base the game uses for a team: 0-255 in dt0c.img, 256-383 in DLC 6.0 dt0f.img (or dt04 #35 on 1.00). */
 	public int baseOf(Team t) {
 		int b = t.getKitTextureBase();
-		if (hasKit(b) || b == 0xFFFF || b < 0) return b;
+		if (b == 0xFFFF || b < 0) return b;
+		if (b < BASES) return b;
+		if (b < MAX_BASE && dlcFile != null) return b;
 		int d = databaseBase(t.id);
-		return hasKit(d) ? d : b;
+		return d >= 0 && d < BASES ? d : b;
 	}
 
 	public static boolean hasKit(int base) {
-		return base >= 0 && base < BASES;
+		return base >= 0 && base < MAX_BASE;
+	}
+
+	public boolean hasKitForBase(int base) {
+		return base >= 0 && (base < BASES || (base < MAX_BASE && dlcFile != null));
 	}
 
 	public boolean canWrite() {
@@ -79,19 +92,29 @@ public class GameKits {
 
 	/** Where the entry is read from: the afs2fs file, or null for the .img. */
 	public File override(int base, int kind) {
-		return afs2fs.override(IMG, entryOf(base, kind));
+		return afs2fs.override(imgOf(base), entryOf(base, kind));
 	}
 
-	private byte[] raw(int entry) throws IOException {
-		File ov = afs2fs.override(IMG, entry);
+	private byte[] raw(String imgName, int entry) throws IOException {
+		File ov = afs2fs.override(imgName, entry);
 		if (ov != null) return java.nio.file.Files.readAllBytes(ov.toPath());
-		if (img == null) {
-			File f = new File(new File(game, "img"), IMG);
-			if (!f.isFile()) throw new IOException("No " + IMG + " in " + game + "\\img.");
-			img = new Afs(f);
+		Afs a;
+		if (DLC_IMG.equals(imgName)) {
+			if (dlcImg == null) {
+				if (dlcFile == null || !dlcFile.isFile()) throw new IOException("No DLC 6.0 " + DLC_IMG + " found.");
+				dlcImg = new Afs(dlcFile);
+			}
+			a = dlcImg;
+		} else {
+			if (img == null) {
+				File f = new File(new File(game, "img"), IMG);
+				if (!f.isFile()) throw new IOException("No " + IMG + " in " + game + "\\img.");
+				img = new Afs(f);
+			}
+			a = img;
 		}
-		if (entry >= img.count() || img.size[entry] <= 0) throw new IOException(IMG + " has no entry " + entry + ".");
-		return img.raw(entry);
+		if (entry >= a.count() || a.size[entry] <= 0) throw new IOException(imgName + " has no entry " + entry + ".");
+		return a.raw(entry);
 	}
 
 	private TexContainer container(byte[] raw) throws IOException {
@@ -101,15 +124,15 @@ public class GameKits {
 	}
 
 	public BufferedImage image(int base, int kind) throws IOException {
-		if (!hasKit(base)) return null;
-		TexContainer c = container(raw(entryOf(base, kind)));
+		if (!hasKitForBase(base)) return null;
+		TexContainer c = container(raw(imgOf(base), entryOf(base, kind)));
 		int t = Math.min(textureOf(kind), c.count() - 1);
 		return WeImage.decode(c.texture(t));
 	}
 
 	/** Same picture as an indexed PNG when the texture is 8-bit (keeps its palette). */
 	public BufferedImage exportImage(int base, int kind) throws IOException {
-		TexContainer c = container(raw(entryOf(base, kind)));
+		TexContainer c = container(raw(imgOf(base), entryOf(base, kind)));
 		byte[] t = c.texture(Math.min(textureOf(kind), c.count() - 1));
 		BufferedImage ix = WeImage.indexed(t);
 		return ix != null ? ix : WeImage.decode(t);
@@ -117,27 +140,39 @@ public class GameKits {
 
 	/** Replaces one kit (scaled to the texture size, converted to its format) and writes it through afs2fs. */
 	public File set(int base, int kind, BufferedImage im) throws IOException {
-		if (!hasKit(base)) throw new IOException("This team has no game kit in " + IMG + ".");
+		if (!hasKitForBase(base)) throw new IOException("This team has no game kit.");
 		if (!canWrite()) throw new IOException("The game folder has no kitserver/afs2fs to write kits to.");
+		String imgName = imgOf(base);
 		int entry = entryOf(base, kind);
-		byte[] out = encodeKitEntry(entry, kind, im);
-		return afs2fs.write(IMG, entry, "kits", out);
+		byte[] out = encodeKitEntry(imgName, entry, kind, im);
+		return afs2fs.write(imgName, entry, "kits", out);
 	}
 
-	/** Replaces one kit directly inside img\dt0c.img (with backup in editor-img-backups\dt0c.img\). */
+	/** Replaces one kit directly inside dt0c.img or dt0f.img (with backup in editor-img-backups). */
 	public File setDirect(int base, int kind, BufferedImage im) throws IOException {
-		if (!hasKit(base)) throw new IOException("This team has no game kit in " + IMG + ".");
+		if (!hasKitForBase(base)) throw new IOException("This team has no game kit.");
+		String imgName = imgOf(base);
 		int entry = entryOf(base, kind);
-		byte[] out = encodeKitEntry(entry, kind, im);
-		File imgFile = new File(new File(game, "img"), IMG);
-		if (img == null) img = new Afs(imgFile);
-		File bak = new File(new File(game, "editor-img-backups"), IMG);
-		img.writeEntry(entry, out, bak);
-		return imgFile;
+		byte[] out = encodeKitEntry(imgName, entry, kind, im);
+		Afs targetAfs;
+		File targetFile;
+		if (DLC_IMG.equals(imgName)) {
+			if (dlcImg == null) dlcImg = new Afs(dlcFile);
+			targetAfs = dlcImg;
+			targetFile = dlcFile;
+		} else {
+			File imgFile = new File(new File(game, "img"), IMG);
+			if (img == null) img = new Afs(imgFile);
+			targetAfs = img;
+			targetFile = imgFile;
+		}
+		File bak = new File(new File(game, "editor-img-backups"), imgName);
+		targetAfs.writeEntry(entry, out, bak);
+		return targetFile;
 	}
 
-	private byte[] encodeKitEntry(int entry, int kind, BufferedImage im) throws IOException {
-		byte[] r = raw(entry);
+	private byte[] encodeKitEntry(String imgName, int entry, int kind, BufferedImage im) throws IOException {
+		byte[] r = raw(imgName, entry);
 		TexContainer c = container(r);
 		if (kind == GK) {
 			for (int k = 0; k < c.count(); k++) c.setTexture(k, WeImage.encodeLike(c.texture(k), im));
@@ -150,6 +185,6 @@ public class GameKits {
 
 	/** Puts back the game's kit (takes away the editor's afs2fs file, or restores the patch's one). */
 	public File restore(int base, int kind) throws IOException {
-		return afs2fs.remove(IMG, entryOf(base, kind));
+		return afs2fs.remove(imgOf(base), entryOf(base, kind));
 	}
 }

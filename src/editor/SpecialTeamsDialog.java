@@ -21,14 +21,23 @@ public class SpecialTeamsDialog {
 	public static void show(final Editor ed) {
 		File game = ed.gameFolder(true);
 		if (game == null) return;
-		final SpecialTeams st;
-		try {
-			st = new SpecialTeams(game);
-		} catch (Exception e) {
-			JOptionPane.showMessageDialog(ed, e.getMessage(), "Copa Libertadores teams", JOptionPane.ERROR_MESSAGE);
+		java.util.List<SpecialTeams> all = SpecialTeams.loadAll(game, null);
+		if (all.isEmpty()) {
+			JOptionPane.showMessageDialog(ed, "No Copa Libertadores database found in dt04.img or DLC 6.0 dt0f.img.",
+					"Copa Libertadores teams", JOptionPane.ERROR_MESSAGE);
 			return;
 		}
-		final JDialog d = new JDialog(ed, "Copa Libertadores teams (dt04.img)", true);
+		final SpecialTeams st;
+		if (all.size() == 1) {
+			st = all.get(0);
+		} else {
+			Object pick = JOptionPane.showInputDialog(ed,
+					"Data Pack 6.0 detected (both Libertadores 2012 and 2013 are installed).\nChoose which database to inspect or restore:",
+					"Copa Libertadores teams", JOptionPane.QUESTION_MESSAGE, null, all.toArray(), all.get(1));
+			if (!(pick instanceof SpecialTeams)) return;
+			st = (SpecialTeams) pick;
+		}
+		final JDialog d = new JDialog(ed, st.label + " (" + st.imgName + ")", true);
 		final AbstractTableModel model = new AbstractTableModel() {
 			final String[] cols = { "ID", "Name", "Short", "Name (Japanese)" };
 

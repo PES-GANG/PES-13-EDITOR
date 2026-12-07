@@ -221,13 +221,17 @@ public class Leagues {
 			}
 			if (!ts.isEmpty()) out.put(g.getKey(), ts);
 			if (!libPlaced && "Other Latin American teams".equalsIgnoreCase(gameName(g.getKey()))
-					&& f.libertadores != null && !f.libertadores.teams.isEmpty()) {
-				out.put(LIBERTADORES, new ArrayList<Team>(f.libertadores.teams));
+					&& !f.libertadoresList.isEmpty()) {
+				for (SpecialTeams st : f.libertadoresList) {
+					if (!st.teams.isEmpty()) out.put(st.label, new ArrayList<Team>(st.teams));
+				}
 				libPlaced = true;
 			}
 		}
-		if (!libPlaced && f.libertadores != null && !f.libertadores.teams.isEmpty()) {
-			out.put(LIBERTADORES, new ArrayList<Team>(f.libertadores.teams));
+		if (!libPlaced && !f.libertadoresList.isEmpty()) {
+			for (SpecialTeams st : f.libertadoresList) {
+				if (!st.teams.isEmpty()) out.put(st.label, new ArrayList<Team>(st.teams));
+			}
 		}
 		List<Team> rest = new ArrayList<Team>();
 		for (Team t : f.teams) {
