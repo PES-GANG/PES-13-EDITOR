@@ -131,6 +131,11 @@ public class Editor extends JFrame {
 				editLeagues();
 			}
 		}));
+		tm.add(item("Kitserver (install, attach, configure)...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				KitserverDialog.show(Editor.this);
+			}
+		}));
 		tm.add(item("Copa Libertadores teams (dt04.img)...", 0, new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				SpecialTeamsDialog.show(Editor.this);
@@ -512,6 +517,16 @@ public class Editor extends JFrame {
 		} catch (IOException e) {
 			// ignore
 		}
+	}
+
+	/** A remembered setting (editor properties file). */
+	public String setting(String key) {
+		return config.getProperty(key);
+	}
+
+	public void setSetting(String key, String value) {
+		config.setProperty(key, value);
+		saveConfig();
 	}
 
 	private void saveConfig() {

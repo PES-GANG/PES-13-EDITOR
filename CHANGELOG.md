@@ -1,5 +1,13 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.20
+- **Tools > Kitserver (install, attach, configure)...**: explains what kitserver is (afs2fs, kserv, fserv, lodmixer,
+  speeder, sides) and the 3 steps, shows whether `kitserver\` is installed and whether `pes2013.exe` is attached (the
+  exe then holds the path `kitserver\kload`; a patch's own folder such as `Server` is shown too), and has buttons to:
+  install/update from the unpacked kitserver folder (new files copied; changed .dll/.exe replaced with a backup in
+  `kitserver\editor-backups\install-<time>`; config.txt, GDB and other content kept), open the manager to
+  attach/detach, open config.exe, the manual and the folder. The source folder is remembered.
+
 ## 0.0.19
 - **Tools > Copa Libertadores teams (dt04.img)...**: the 38 licensed Libertadores teams (and Arsenal) are not in the
   EDIT.bin; the game keeps them in `dt04.img` (list in entry 42, names in entry 39). The window lists them with their
