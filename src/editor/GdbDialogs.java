@@ -44,7 +44,7 @@ public class GdbDialogs {
 	// ================================================================ faces
 	/** Face and hair of a player in GDB\faces\map.txt, with a list of the GDB BINs that match his name. */
 	public static void face(final JFrame owner, final Gdb gdb, final Player p) {
-		final JDialog d = new JDialog(owner, "Face and hair (kitserver GDB) - " + p.getName(), true);
+		final JDialog d = new JDialog(owner, "Face selector - " + p.getName(), true);
 		final JTextField face = new JTextField(36), hair = new JTextField(36);
 		try {
 			String[] fh = gdb.face(p.getId());
@@ -63,7 +63,7 @@ public class GdbDialogs {
 			public void run() {
 				found.clear();
 				String q = search.getText().trim();
-				List<String> ranked = rank(all, q.isEmpty() ? p.getName() + " " + p.getShirtName() : q, q.isEmpty());
+				List<String> ranked = rank(all, q.isEmpty() ? p.getName() + " " + p.getShirtName() : q, !q.isEmpty());
 				for (String s : ranked) found.addElement(s);
 			}
 		};
@@ -73,18 +73,43 @@ public class GdbDialogs {
 				fill.run();
 			}
 		});
-		list.addMouseListener(new MouseAdapter() {
-			public void mouseClicked(MouseEvent e) {
-				if (e.getClickCount() != 2 || list.getSelectedValue() == null) return;
+		list.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+		list.addListSelectionListener(new javax.swing.event.ListSelectionListener() {
+			public void valueChanged(javax.swing.event.ListSelectionEvent e) {
 				String s = list.getSelectedValue();
-				if (s.toLowerCase().contains("hair")) hair.setText(s);
-				else {
+				if (e.getValueIsAdjusting() || s == null) return;
+				if (isHair(s)) {
+					hair.setText(s);
+				} else {
 					face.setText(s);
 					String h = matchingHair(all, s);
-					if (h != null && hair.getText().isEmpty()) hair.setText(h);
+					hair.setText(h == null || h.equalsIgnoreCase(s) ? "" : h);
 				}
 			}
 		});
+		final FaceView view = new FaceView();
+		final JLabel note = new JLabel(" ");
+		javax.swing.event.DocumentListener preview = new javax.swing.event.DocumentListener() {
+			private void update() {
+				String n = view.show(existing(gdb, face.getText()), existing(gdb, hair.getText()));
+				note.setText(n.isEmpty() ? "Drag to turn. Eyes are drawn plain; the game's lighting differs." : n);
+			}
+
+			public void insertUpdate(javax.swing.event.DocumentEvent e) {
+				update();
+			}
+
+			public void removeUpdate(javax.swing.event.DocumentEvent e) {
+				update();
+			}
+
+			public void changedUpdate(javax.swing.event.DocumentEvent e) {
+				update();
+			}
+		};
+		face.getDocument().addDocumentListener(preview);
+		hair.getDocument().addDocumentListener(preview);
+		preview.changedUpdate(null);
 		JPanel fields = new JPanel(new GridLayout(2, 1));
 		fields.add(row("Face BIN", face, browse(d, gdb, face)));
 		fields.add(row("Hair BIN", hair, browse(d, gdb, hair)));
@@ -94,7 +119,7 @@ public class GdbDialogs {
 		top.add(fields, BorderLayout.CENTER);
 		JPanel mid = new JPanel(new BorderLayout());
 		JPanel sp = new JPanel(new FlowLayout(FlowLayout.LEFT));
-		sp.add(new JLabel("BINs in the GDB, best matches for the name first (double-click to use). Search:"));
+		sp.add(new JLabel("BINs in the GDB, best matches for the name first (click to see it). Search:"));
 		sp.add(search);
 		mid.add(sp, BorderLayout.NORTH);
 		mid.add(new JScrollPane(list), BorderLayout.CENTER);
@@ -124,12 +149,27 @@ public class GdbDialogs {
 		bt.add(clear);
 		bt.add(ok);
 		bt.add(cancel);
+		JPanel side = new JPanel(new BorderLayout());
+		JPanel holder = new JPanel(new FlowLayout());
+		holder.add(view);
+		side.add(holder, BorderLayout.CENTER);
+		side.add(note, BorderLayout.SOUTH);
 		d.getContentPane().add(top, BorderLayout.NORTH);
 		d.getContentPane().add(mid, BorderLayout.CENTER);
+		d.getContentPane().add(side, BorderLayout.EAST);
 		d.getContentPane().add(bt, BorderLayout.SOUTH);
-		d.setSize(720, 520);
+		d.setSize(1080, 620);
 		d.setLocationRelativeTo(owner);
 		d.setVisible(true);
+	}
+
+	private static boolean isHair(String rel) {
+		return rel.substring(rel.lastIndexOf('\\') + 1).toLowerCase().contains("hair");
+	}
+
+	private static File existing(Gdb gdb, String rel) {
+		File f = gdb.faceFile(rel.trim());
+		return f != null && f.isFile() ? f : null;
 	}
 
 	private static JPanel row(String label, JTextField f, JButton b) {

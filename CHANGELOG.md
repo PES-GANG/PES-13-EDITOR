@@ -1,5 +1,10 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.42
+- **Face selector** (squad > *Face selector...*): click a face or hair of `kitserver\GDB\faces` to see the head in 3D,
+  drag to turn it, then save it to `map.txt`. Reads the PES 2013 face/hair `.bin` (knowledge doc 28). The game's own
+  faces inside the `.img` files are not listed yet: which player owns each one is still unknown.
+
 ## 0.0.41
 - **Emblem and logo import** (team emblem, league and cup logos): a flat background is removed (with a preview to keep
   it instead), empty margins are trimmed and the picture is fitted without stretching. Kits, flags and textures are

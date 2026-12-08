@@ -211,7 +211,7 @@ public class TeamPanel extends JPanel {
 				move(1);
 			}
 		});
-		JButton faceBtn = new JButton("Face/hair (GDB)...");
+		JButton faceBtn = new JButton("Face selector...");
 		faceBtn.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				face();
