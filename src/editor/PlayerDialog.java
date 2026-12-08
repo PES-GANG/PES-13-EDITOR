@@ -224,6 +224,19 @@ public class PlayerDialog extends JDialog {
 	}
 
 	private JComponent appearance() {
+		final FacePanel faces = new FacePanel((JFrame) getOwner(), p);
+		commits.add(new Runnable() {
+			public void run() {
+				faces.commit();
+			}
+		});
+		JTabbedPane sub = new JTabbedPane();
+		sub.addTab("Face selector", faces);
+		sub.addTab("Body and accessories", body());
+		return sub;
+	}
+
+	private JComponent body() {
 		JPanel grid = new JPanel(new GridLayout(0, 4, 8, 3));
 		grid.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
 		String[] keys = { "faceId", "hairId", "boots", "skin", "eyeColor", "hairR", "hairG", "hairB", "sleeves",

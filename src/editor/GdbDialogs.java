@@ -41,138 +41,11 @@ import javax.swing.table.DefaultTableModel;
 /** Kitserver GDB windows: a player's face/hair and a team's kits. */
 public class GdbDialogs {
 
-	// ================================================================ faces
-	/** Face and hair of a player in GDB\faces\map.txt, with a list of the GDB BINs that match his name. */
-	public static void face(final JFrame owner, final Gdb gdb, final Player p) {
-		final JDialog d = new JDialog(owner, "Face selector - " + p.getName(), true);
-		final JTextField face = new JTextField(36), hair = new JTextField(36);
-		try {
-			String[] fh = gdb.face(p.getId());
-			if (fh != null) {
-				face.setText(fh[0]);
-				hair.setText(fh[1]);
-			}
-		} catch (IOException e) {
-			JOptionPane.showMessageDialog(owner, e.getMessage());
-		}
-		final DefaultListModel<String> found = new DefaultListModel<String>();
-		final JList<String> list = new JList<String>(found);
-		final List<String> all = scan(gdb.faces());
-		final JTextField search = new JTextField(14);
-		Runnable fill = new Runnable() {
-			public void run() {
-				found.clear();
-				String q = search.getText().trim();
-				List<String> ranked = rank(all, q.isEmpty() ? p.getName() + " " + p.getShirtName() : q, !q.isEmpty());
-				for (String s : ranked) found.addElement(s);
-			}
-		};
-		fill.run();
-		search.addActionListener(new ActionListener() {
-			public void actionPerformed(ActionEvent e) {
-				fill.run();
-			}
-		});
-		list.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
-		list.addListSelectionListener(new javax.swing.event.ListSelectionListener() {
-			public void valueChanged(javax.swing.event.ListSelectionEvent e) {
-				String s = list.getSelectedValue();
-				if (e.getValueIsAdjusting() || s == null) return;
-				if (isHair(s)) {
-					hair.setText(s);
-				} else {
-					face.setText(s);
-					String h = matchingHair(all, s);
-					hair.setText(h == null || h.equalsIgnoreCase(s) ? "" : h);
-				}
-			}
-		});
-		final FaceView view = new FaceView();
-		final JLabel note = new JLabel(" ");
-		javax.swing.event.DocumentListener preview = new javax.swing.event.DocumentListener() {
-			private void update() {
-				String n = view.show(existing(gdb, face.getText()), existing(gdb, hair.getText()));
-				note.setText(n.isEmpty() ? "Drag to turn. Eyes are drawn plain; the game's lighting differs." : n);
-			}
-
-			public void insertUpdate(javax.swing.event.DocumentEvent e) {
-				update();
-			}
-
-			public void removeUpdate(javax.swing.event.DocumentEvent e) {
-				update();
-			}
-
-			public void changedUpdate(javax.swing.event.DocumentEvent e) {
-				update();
-			}
-		};
-		face.getDocument().addDocumentListener(preview);
-		hair.getDocument().addDocumentListener(preview);
-		preview.changedUpdate(null);
-		JPanel fields = new JPanel(new GridLayout(2, 1));
-		fields.add(row("Face BIN", face, browse(d, gdb, face)));
-		fields.add(row("Hair BIN", hair, browse(d, gdb, hair)));
-		JPanel top = new JPanel(new BorderLayout());
-		top.add(new JLabel("  Player ID " + p.getId() + "  (kitserver maps faces by player ID). Paths are relative to "
-				+ gdb.faces().getPath()), BorderLayout.NORTH);
-		top.add(fields, BorderLayout.CENTER);
-		JPanel mid = new JPanel(new BorderLayout());
-		JPanel sp = new JPanel(new FlowLayout(FlowLayout.LEFT));
-		sp.add(new JLabel("BINs in the GDB, best matches for the name first (click to see it). Search:"));
-		sp.add(search);
-		mid.add(sp, BorderLayout.NORTH);
-		mid.add(new JScrollPane(list), BorderLayout.CENTER);
-		JPanel bt = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-		JButton ok = new JButton("Save to map.txt"), clear = new JButton("Remove from map.txt"), cancel = new JButton("Cancel");
-		ok.addActionListener(new ActionListener() {
-			public void actionPerformed(ActionEvent e) {
-				try {
-					gdb.setFace(p.getId(), face.getText().trim(), hair.getText().trim());
-					d.dispose();
-				} catch (IOException ex) {
-					JOptionPane.showMessageDialog(d, "Could not write map.txt:\n" + ex.getMessage());
-				}
-			}
-		});
-		clear.addActionListener(new ActionListener() {
-			public void actionPerformed(ActionEvent e) {
-				face.setText("");
-				hair.setText("");
-			}
-		});
-		cancel.addActionListener(new ActionListener() {
-			public void actionPerformed(ActionEvent e) {
-				d.dispose();
-			}
-		});
-		bt.add(clear);
-		bt.add(ok);
-		bt.add(cancel);
-		JPanel side = new JPanel(new BorderLayout());
-		JPanel holder = new JPanel(new FlowLayout());
-		holder.add(view);
-		side.add(holder, BorderLayout.CENTER);
-		side.add(note, BorderLayout.SOUTH);
-		d.getContentPane().add(top, BorderLayout.NORTH);
-		d.getContentPane().add(mid, BorderLayout.CENTER);
-		d.getContentPane().add(side, BorderLayout.EAST);
-		d.getContentPane().add(bt, BorderLayout.SOUTH);
-		d.setSize(1080, 620);
-		d.setLocationRelativeTo(owner);
-		d.setVisible(true);
-	}
-
-	private static boolean isHair(String rel) {
+	static boolean isHair(String rel) {
 		return rel.substring(rel.lastIndexOf('\\') + 1).toLowerCase().contains("hair");
 	}
 
-	private static File existing(Gdb gdb, String rel) {
-		File f = gdb.faceFile(rel.trim());
-		return f != null && f.isFile() ? f : null;
-	}
-
-	private static JPanel row(String label, JTextField f, JButton b) {
+	static JPanel row(String label, JTextField f, JButton b) {
 		JPanel r = new JPanel(new FlowLayout(FlowLayout.LEFT));
 		JLabel l = new JLabel(label);
 		l.setPreferredSize(new Dimension(70, 20));
@@ -182,7 +55,7 @@ public class GdbDialogs {
 		return r;
 	}
 
-	private static JButton browse(final JDialog d, final Gdb gdb, final JTextField target) {
+	static JButton browse(final java.awt.Component d, final Gdb gdb, final JTextField target) {
 		JButton b = new JButton("File...");
 		b.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
@@ -205,7 +78,7 @@ public class GdbDialogs {
 		return out;
 	}
 
-	private static void scan(File dir, String prefix, List<String> out) {
+	static void scan(File dir, String prefix, List<String> out) {
 		File[] fs = dir.listFiles();
 		if (fs == null) return;
 		for (File f : fs) {

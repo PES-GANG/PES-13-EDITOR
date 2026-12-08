@@ -211,12 +211,6 @@ public class TeamPanel extends JPanel {
 				move(1);
 			}
 		});
-		JButton faceBtn = new JButton("Face selector...");
-		faceBtn.addActionListener(new ActionListener() {
-			public void actionPerformed(ActionEvent e) {
-				face();
-			}
-		});
 		JButton release = new JButton("Release player");
 		release.setToolTipText("Takes the player out of all his teams (he becomes a free agent). A starter is replaced by the best substitute.");
 		release.addActionListener(new ActionListener() {
@@ -239,7 +233,6 @@ public class TeamPanel extends JPanel {
 		sqButtons.add(edit);
 		sqButtons.add(up);
 		sqButtons.add(down);
-		sqButtons.add(faceBtn);
 		sqButtons.add(release);
 		sqButtons.add(expP);
 		sqButtons.add(impP);
@@ -496,13 +489,6 @@ public class TeamPanel extends JPanel {
 			return null;
 		}
 		return squadModel.getPlayer(r);
-	}
-
-	private void face() {
-		Player p = selectedPlayer();
-		if (p == null) return;
-		Gdb g = ed().gdb(true);
-		if (g != null) GdbDialogs.face(owner, g, p);
 	}
 
 	private void releaseSelected() {

@@ -1,5 +1,9 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.43
+- The face selector moved to **Edit player > Appearance > Face selector** (the squad button is gone). The face is
+  written to `map.txt` when you press OK; Cancel leaves it as it was.
+
 ## 0.0.42
 - **Face selector** (squad > *Face selector...*): click a face or hair of `kitserver\GDB\faces` to see the head in 3D,
   drag to turn it, then save it to `map.txt`. Reads the PES 2013 face/hair `.bin` (knowledge doc 28). The game's own
