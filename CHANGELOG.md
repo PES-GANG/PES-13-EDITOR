@@ -1,5 +1,19 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.44
+- **3D face & hair viewer overhaul** (aligned with knowledge doc 28): perspective projection, 3-point studio lighting
+  with KTMDL vertex normals (explicit or smooth welded fallback), bilinear texture filtering, procedural shaded eyes
+  with catchlights, two-pass soft alpha-blended hair fringes, studio vignette backdrop, 2x supersampled anti-aliasing
+  when idle, and full orbit controls (drag yaw & pitch, scroll to zoom, double-click or button to reset view).
+- **KTMDL compatibility fixes**: accept 4-item and 8-item game face containers (ignoring the extra relief texture) and
+  filter out the small eye-covering mesh on face models so it no longer hides the eyes.
+- **In-game faces & hairs (`dt0c.img`, `dt0f.img`, `dt0d.img` + `afs2fs`)**: **Edit player > Appearance > Face selector**
+  now previews the player's actual in-game preset face (IDs `2..2000` in `dt0c.img`, `2001..2002` in DLC 6.0 `dt0f.img`)
+  and hair (preset in `dt0c`/`dt0f` or standard Edit Mode `1..400` in `dt0d.img`), lets you browse and assign game preset
+  faces by player name or ID, and keeps Kitserver GDB (`GDB\faces\map.txt`) in its own tab.
+- **Appearance flag labels**: fixed `Preset face (special)` (byte 218 bit 5) and `Preset hair (special)` (byte 167 bit 6)
+  labels in *Body and accessories* to match the verified bit meanings.
+
 ## 0.0.43
 - The face selector moved to **Edit player > Appearance > Face selector** (the squad button is gone). The face is
   written to `map.txt` when you press OK; Cancel leaves it as it was.

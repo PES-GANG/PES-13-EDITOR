@@ -107,7 +107,7 @@ public final class PlayerFields {
 		f("eyesDark", "Eye brightness", 164, 5, 1, 0, 0, 1);
 		f("eyeColor", "Iris colour", 166, 0, 4, 0, 0, 15);
 		s4("headWidth", "Head width", 166, 4);
-		f("stdHair", "Standard hairstyle", 167, 6, 1, 0, 0, 1);
+		f("stdHair", "Preset hair (special)", 167, 6, 1, 0, 0, 1);
 		f("hairId", "Hair ID", 168, 0, 11, 0, 0, 2047);
 		f("faceId", "Face ID", 168, 16, 11, 0, 0, 2047);
 		f("gloves", "Gloves", 172, 7, 1, 0, 0, 1);
@@ -146,7 +146,7 @@ public final class PlayerFields {
 		f("nation", "Nationality", 216, 0, 12, 0, 0, 4095);
 		f("cap", "Cap (goalkeeper)", 217, 6, 1, 0, 0, 1);
 		f("age", "Age", 218, 0, 5, 15, 15, 46);
-		f("stdFace", "Standard face", 218, 5, 1, 0, 0, 1);
+		f("stdFace", "Preset face (special)", 218, 5, 1, 0, 0, 1);
 		f("height", "Height", 224, 0, 8, 148, 148, 211);
 	}
 
