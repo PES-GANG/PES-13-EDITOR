@@ -6,15 +6,16 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.zip.Deflater;
 
 /**
  * Patches and restores fixed competition names in the game's language text tables
- * ({@code dt05_*.img} and {@code dt06.img}) via kitserver {@code afs2fs} (knowledge doc 14).
+ * ({@code dt05_*.img} and {@code dt06.img}) either via kitserver {@code afs2fs} (preferred)
+ * or directly in-place inside the vanilla {@code .img} files (zlib level 9, preserving exact
+ * 2048-byte sector layout, with automatic per-entry backups in {@code editor-img-backups\}).
  *
- * <p>In PES 2013, editing a competition name in {@code EDIT.bin} alone does not change the fixed
- * menu labels such as "PES League" / "Liga PES" or "WE League" / "Liga WE" in team selection.
- * Those strings live in two text table formats inside {@code dt05_<lang>.img} (entries 1, 8, 9,
- * 12, 19, 20) and {@code dt06.img} (entries 1..36, 18 languages x 2).
+ * <p>Covers all 23 editable competitions in {@code EDIT.bin} plus "Other European Teams".
+ * See {@code docs/14-ligas-y-logos.md}.
  */
 public final class LeagueText {
 	// dt05_*.img {entry, item, tableType (0 = Table A, 1 = Table B)}
@@ -29,12 +30,30 @@ public final class LeagueText {
 	private static final int DT06_FIRST = 1;
 	private static final int DT06_LAST = 36;
 
+	public static final class Result {
+		public final int written;
+		public final int skippedOverflow;
+		public final boolean viaAfs2fs;
+
+		Result(int written, int skippedOverflow, boolean viaAfs2fs) {
+			this.written = written;
+			this.skippedOverflow = skippedOverflow;
+			this.viaAfs2fs = viaAfs2fs;
+		}
+	}
+
 	private LeagueText() {
 	}
 
-	/** Table A string IDs for an EDIT.bin competition slot, or null if not mapped. */
-	static int[] tableAIds(int editIndex) {
-		switch (editIndex) {
+	private static boolean isOtherEuropean(LeagueData.Entry e) {
+		return e != null && e.editIndex < 0 && e.structStart == 153;
+	}
+
+	/** Table A string IDs for a competition, or null if not mapped. */
+	public static int[] tableAIds(LeagueData.Entry e) {
+		if (e == null) return null;
+		if (isOtherEuropean(e)) return new int[] { 210 };
+		switch (e.editIndex) {
 		case 0:  return new int[] { 105 };      // English League
 		case 1:  return new int[] { 134 };      // English Cup
 		case 2:  return new int[] { 106 };      // Ligue 1
@@ -53,13 +72,19 @@ public final class LeagueText {
 		case 15: return new int[] { 251 };      // Brazilian Cup
 		case 16: return new int[] { 248, 152 }; // WE League / D2 League
 		case 17: return new int[] { 249, 142 }; // WE Cup / D2 Cup
+		case 18: return new int[] { 3 };        // African Cup
+		case 19: return new int[] { 4 };        // American Cup
+		case 20: return new int[] { 5 };        // Asia-Oceanian Cup
+		case 21: return new int[] { 2 };        // European Cup
+		case 22: return new int[] { 1 };        // International Cup
 		default: return null;
 		}
 	}
 
-	/** Table B string IDs for an EDIT.bin competition slot, or null if not mapped. */
-	static int[] tableBIds(int editIndex) {
-		switch (editIndex) {
+	/** Table B string IDs (dt05 #8/#19 item 187 and dt06 #1..36 item 0), or null if none. */
+	public static int[] tableBIds(LeagueData.Entry e) {
+		if (e == null || e.editIndex < 0) return null;
+		switch (e.editIndex) {
 		case 0:  return new int[] { 76 };      // English League
 		case 1:  return new int[] { 85 };      // English Cup
 		case 2:  return new int[] { 77 };      // Ligue 1
@@ -78,33 +103,46 @@ public final class LeagueText {
 		case 15: return new int[] { 114 };     // Brazilian Cup
 		case 16: return new int[] { 111, 99 }; // WE League / D2 League
 		case 17: return new int[] { 112 };     // WE Cup / D2 Cup
+		case 18: return new int[] { 67 };      // African Cup
+		case 19: return new int[] { 68 };      // American Cup
+		case 20: return new int[] { 109 };     // Asia-Oceanian Cup
+		case 21: return new int[] { 66 };      // European Cup
+		case 22: return new int[] { 65 };      // International Cup
 		default: return null;
 		}
 	}
 
+	/** Extra dt06 #1..36 item 1 IDs (e.g. Other European Teams = 324), or null if none. */
+	public static int[] dt06Item1Ids(LeagueData.Entry e) {
+		return isOtherEuropean(e) ? new int[] { 324 } : null;
+	}
+
 	public static boolean supported(LeagueData.Entry e) {
-		return e != null && e.editIndex >= 0 && tableAIds(e.editIndex) != null;
+		return tableAIds(e) != null || tableBIds(e) != null || dt06Item1Ids(e) != null;
 	}
 
 	/**
-	 * Writes {@code newName} (or restores the game's original text when {@code newName} is empty)
-	 * into all {@code dt05_*.img} and {@code dt06.img} text tables via {@code afs2fs}.
-	 * Existing afs2fs overrides are read and updated in place so other renamed leagues are preserved.
+	 * Writes {@code newName} (or restores the original text when {@code newName} is empty) into all
+	 * {@code dt05_*.img} and {@code dt06.img} text tables.
 	 *
-	 * @return number of afs2fs files updated, or -1 if kitserver afs2fs is not available.
+	 * <p>Uses Kitserver {@code afs2fs} when attached; otherwise, if {@code allowDirectImg} is true,
+	 * writes in-place into the vanilla {@code .img} files using zlib level 9 and saving automatic
+	 * backups in {@code editor-img-backups\<imgName>\}.
 	 */
-	public static int applyName(File game, LeagueData.Entry e, String newName) throws IOException {
-		if (game == null || !supported(e)) return 0;
+	public static Result applyName(File game, LeagueData.Entry e, String newName, boolean allowDirectImg) throws IOException {
+		if (game == null || !supported(e)) return new Result(0, 0, false);
 		Afs2fs fs = new Afs2fs(game);
-		if (!fs.available()) return -1;
+		boolean useAfs2fs = fs.available();
+		if (!useAfs2fs && !allowDirectImg) return new Result(-1, 0, false);
 
-		int[] idsA = tableAIds(e.editIndex);
-		int[] idsB = tableBIds(e.editIndex);
+		int[] idsA = tableAIds(e);
+		int[] idsB = tableBIds(e);
+		int[] idsDt06Item1 = dt06Item1Ids(e);
 		String clean = newName == null ? "" : newName.trim();
 		File imgDir = new File(game, "img");
-		if (!imgDir.isDirectory()) return 0;
+		if (!imgDir.isDirectory()) return new Result(0, 0, useAfs2fs);
 
-		int written = 0;
+		int written = 0, overflow = 0;
 		File[] imgs = imgDir.listFiles();
 		if (imgs != null) {
 			Arrays.sort(imgs);
@@ -113,36 +151,54 @@ public final class LeagueText {
 				String low = nm.toLowerCase();
 				if (low.startsWith("dt05_") && low.endsWith(".img") && imgFile.isFile()) {
 					Afs afs = new Afs(imgFile);
+					File bakDir = new File(new File(game, "editor-img-backups"), nm);
 					for (int[] t : DT05_TARGETS) {
 						int[] ids = t[2] == 0 ? idsA : idsB;
-						if (patchEntry(fs, afs, nm, t[0], t[1], ids, clean)) written++;
+						if (ids == null) continue;
+						int r = patchEntry(useAfs2fs ? fs : null, afs, bakDir, nm, t[0], t[1], ids, clean);
+						if (r > 0) written++;
+						else if (r < 0) overflow++;
 					}
 				}
 			}
 		}
 
 		File dt06 = new File(imgDir, "dt06.img");
-		if (dt06.isFile()) {
+		if (dt06.isFile() && (idsB != null || idsDt06Item1 != null)) {
 			Afs afs = new Afs(dt06);
+			File bakDir = new File(new File(game, "editor-img-backups"), "dt06.img");
+			int itemIdx = idsB != null ? 0 : 1;
+			int[] ids = idsB != null ? idsB : idsDt06Item1;
 			for (int entry = DT06_FIRST; entry <= DT06_LAST; entry++) {
 				if (entry < afs.count() && afs.size[entry] > 0) {
-					if (patchEntry(fs, afs, "dt06.img", entry, 0, idsB, clean)) written++;
+					int r = patchEntry(useAfs2fs ? fs : null, afs, bakDir, "dt06.img", entry, itemIdx, ids, clean);
+					if (r > 0) written++;
+					else if (r < 0) overflow++;
 				}
 			}
 		}
-		return written;
+		return new Result(written, overflow, useAfs2fs);
 	}
 
-	private static boolean patchEntry(Afs2fs fs, Afs afs, String imgName, int entryIdx, int itemIdx,
+	/** Returns 1 if written, 0 if unchanged/skipped, -1 if vanilla in-place slot overflowed. */
+	private static int patchEntry(Afs2fs fs, Afs afs, File bakDir, String imgName, int entryIdx, int itemIdx,
 			int[] targetIds, String newName) throws IOException {
-		if (entryIdx < 0 || entryIdx >= afs.count() || afs.size[entryIdx] <= 0) return false;
-		File ov = fs.override(imgName, entryIdx);
-		byte[] origRaw = (ov == null || newName.isEmpty()) ? afs.raw(entryIdx) : null;
-		byte[] curRaw = ov != null ? Files.readAllBytes(ov.toPath()) : origRaw;
+		if (entryIdx < 0 || entryIdx >= afs.count() || afs.size[entryIdx] <= 0) return 0;
+
+		byte[] curRaw;
+		byte[] origRaw = null;
+		if (fs != null) {
+			File ov = fs.override(imgName, entryIdx);
+			if (ov == null || newName.isEmpty()) origRaw = afs.raw(entryIdx);
+			curRaw = ov != null ? Files.readAllBytes(ov.toPath()) : origRaw;
+		} else {
+			curRaw = afs.raw(entryIdx);
+			if (newName.isEmpty()) origRaw = readBackupOriginal(bakDir, entryIdx, curRaw);
+		}
 
 		byte[] dec = Afs.unpack(curRaw);
 		TexContainer c = TexContainer.parse(dec);
-		if (c == null || itemIdx < 0 || itemIdx >= c.count()) return false;
+		if (c == null || itemIdx < 0 || itemIdx >= c.count()) return 0;
 
 		byte[] origItem = null;
 		if (newName.isEmpty() && origRaw != null) {
@@ -151,12 +207,53 @@ public final class LeagueText {
 		}
 
 		byte[] patched = patchStringTable(c.item(itemIdx), targetIds, newName, origItem);
-		if (patched == null) return false;
+		if (patched == null) return 0;
 
 		c.replace(itemIdx, patched);
-		byte[] packed = Afs.repackLike(curRaw, c.data);
-		fs.write(imgName, entryIdx, "leaguenames", packed);
-		return true;
+		if (fs != null) {
+			byte[] packed = Afs.repackLike(curRaw, c.data);
+			fs.write(imgName, entryIdx, "leaguenames", packed);
+			return 1;
+		}
+		// Vanilla direct write: compress at level 9 and require strict in-place fit (never grow or shift .img)
+		byte[] packed = packLikeLevel9(curRaw, c.data);
+		if (packed.length > afs.availableInPlace(entryIdx)) return -1;
+		afs.writeEntry(entryIdx, packed, bakDir);
+		return 1;
+	}
+
+	/** Reads the original raw entry bytes from editor-img-backups/<imgName>/<entry>.bin (skipping 8-byte header). */
+	private static byte[] readBackupOriginal(File bakDir, int entryIdx, byte[] fallback) throws IOException {
+		if (bakDir != null) {
+			File bak = new File(bakDir, entryIdx + ".bin");
+			if (bak.isFile()) {
+				byte[] b = Files.readAllBytes(bak.toPath());
+				if (b.length > 8) return Arrays.copyOfRange(b, 8, b.length);
+			}
+		}
+		return fallback;
+	}
+
+	/** Repacks WESYS with zlib level 9 for compact in-place .img writes. */
+	public static byte[] packLikeLevel9(byte[] like, byte[] data) {
+		if (like == null || like.length < 16 || like[3] != 'W' || like[4] != 'E' || like[5] != 'S'
+				|| like[6] != 'Y' || like[7] != 'S' || like[2] != 1) {
+			return Afs.repackLike(like, data);
+		}
+		Deflater d = new Deflater(9);
+		d.setInput(data);
+		d.finish();
+		ByteArrayOutputStream bo = new ByteArrayOutputStream(data.length / 2 + 64);
+		byte[] buf = new byte[65536];
+		while (!d.finished()) bo.write(buf, 0, d.deflate(buf));
+		d.end();
+		byte[] z = bo.toByteArray();
+		byte[] o = new byte[16 + z.length];
+		System.arraycopy(like, 0, o, 0, 8);
+		Afs.put32(o, 8, z.length);
+		Afs.put32(o, 12, data.length);
+		System.arraycopy(z, 0, o, 16, z.length);
+		return o;
 	}
 
 	/**
@@ -165,7 +262,7 @@ public final class LeagueText {
 	 * Returns null if no string needed changing.
 	 */
 	public static byte[] patchStringTable(byte[] tbl, int[] targetIds, String newName, byte[] origTbl) {
-		if (tbl == null || tbl.length < 8) return null;
+		if (tbl == null || tbl.length < 8 || targetIds == null) return null;
 		int n = Afs.le32(tbl, 0);
 		if (n <= 0 || n > 50000 || 8L + 12L * n > tbl.length) return null;
 
@@ -239,6 +336,71 @@ public final class LeagueText {
 		int end = off + len;
 		while (end > off && b[end - 1] == 0) end--;
 		return new String(b, off, end - off, StandardCharsets.UTF_8);
+	}
+
+	private static int noKsMode = 0; // 0 = ask, 1 = write direct to dt05/dt06, 2 = EDIT.bin only
+
+	/**
+	 * Applies {@code newName} (or restores default when empty) to the game's menu text tables.
+	 * Uses Kitserver afs2fs automatically when attached; otherwise prompts once for vanilla in-place
+	 * writing into dt05_*.img / dt06.img (with automatic backups in editor-img-backups\).
+	 * Returns a status line for the UI, or null if nothing to report.
+	 */
+	public static String syncWithPrompt(javax.swing.JFrame owner, File game, LeagueData.Entry e, String newName) {
+		if (!supported(e)) return null;
+		if (game == null) {
+			return "  Updated EDIT.bin only (set Game folder so fixed menu names also update in-game).";
+		}
+		boolean hasKs = new Afs2fs(game).available();
+		boolean allowDirect = false;
+		if (!hasKs) {
+			int mode = noKsMode;
+			if (mode == 0) {
+				javax.swing.JCheckBox remember = new javax.swing.JCheckBox("Remember my choice for this session", false);
+				String html = "<html><body style='width:460px'>"
+						+ "<b>Kitserver afs2fs is not attached. Update in-game menu texts directly?</b><br><br>"
+						+ "Fixed menu names (like <i>PES League</i>, <i>WE League</i>, and team selection headers) "
+						+ "live in <tt>dt05_*.img</tt> and <tt>dt06.img</tt>, not in <tt>EDIT.bin</tt>.<br><br>"
+						+ "<b>1. Write directly to dt05/dt06 (No Kitserver):</b> patches in-place keeping the exact "
+						+ "file size and saves automatic backups in <tt>editor-img-backups\\</tt>.<br>"
+						+ "<b>2. EDIT.bin only:</b> keeps the .img files untouched (fixed menus keep their original name).<br>"
+						+ "<b>3. Install Kitserver:</b> recommended if you prefer afs2fs overrides."
+						+ "</body></html>";
+				Object[] content = { new javax.swing.JLabel(html), remember };
+				Object[] opts = { "Write directly to dt05/dt06", "EDIT.bin only", "Install Kitserver..." };
+				int r = javax.swing.JOptionPane.showOptionDialog(owner, content, "In-game league name",
+						javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE, null, opts, opts[0]);
+				if (r == 0) mode = 1;
+				else if (r == 2) {
+					if (owner instanceof Editor) KitserverDialog.show((Editor) owner);
+					return "  Updated EDIT.bin (click Apply again after attaching Kitserver).";
+				} else {
+					mode = 2;
+				}
+				if (remember.isSelected()) noKsMode = mode;
+			}
+			if (mode == 2) {
+				return "  Updated EDIT.bin only (fixed menu names in dt05/dt06 were not changed).";
+			}
+			allowDirect = true;
+		}
+		try {
+			Result res = applyName(game, e, newName, allowDirect);
+			if (res.written > 0) {
+				String how = res.viaAfs2fs ? "via afs2fs" : "directly in dt05/dt06 (backup in editor-img-backups)";
+				String ov = res.skippedOverflow > 0 ? " [" + res.skippedOverflow + " skipped: name too long for in-place slot]" : "";
+				return "  Updated " + (e.editIndex >= 0 ? "EDIT.bin and " : "") + res.written
+						+ " menu text file(s) " + how + ov + "." + (e.editIndex >= 0 ? " Remember File > Save." : "");
+			}
+			if (res.skippedOverflow > 0) {
+				return "  Name is too long to fit in-place without Kitserver (" + res.skippedOverflow + " entries skipped).";
+			}
+		} catch (IOException ex) {
+			javax.swing.JOptionPane.showMessageDialog(owner,
+					"Could not update in-game menu texts (dt05/dt06):\n" + ex.getMessage(),
+					"Menu texts", javax.swing.JOptionPane.WARNING_MESSAGE);
+		}
+		return null;
 	}
 
 	private static boolean contains(int[] arr, int v) {

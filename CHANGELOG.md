@@ -1,5 +1,14 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.46
+- **Master League licensed league renames**: renaming *Ligue 1*, *Eredivisie*, or *Liga BBVA* now clears the `EDIT.bin`
+  license lock (`byte +186 = 0`) so the custom name also appears in Master League and Edit Mode (*Reset name* restores it).
+- **Vanilla (No Kitserver) menu text patching**: when Kitserver `afs2fs` is not attached, renaming a league or cup now
+  offers writing directly in-place into `dt05_*.img` and `dt06.img` (zlib-9, preserving exact 2048-byte sector layout,
+  with automatic backups in `editor-img-backups\`).
+- **Complete competition coverage**: added the 5 international cups (`African`, `American`, `Asia-Oceanian`, `European`,
+  `International`) and *Other European Teams* to `LeagueText` (`dt05`/`dt06`).
+
 ## 0.0.45
 - **In-game league & cup menu names (`dt05_*.img` & `dt06.img`)**: renaming a competition (such as *PES League*,
   *WE / D2 League*, *English League*, or domestic cups) and clicking *Apply* now updates both `EDIT.bin` and the

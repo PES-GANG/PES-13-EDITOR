@@ -280,10 +280,11 @@ public class LeaguePanel extends JPanel {
 			return;
 		}
 		boolean editable = e.editIndex >= 0;
-		nameField.setEnabled(editable);
+		boolean canRename = editable || LeagueText.supported(e);
+		nameField.setEnabled(canRename);
 		ballSpinner.setEnabled(editable);
-		applyBtn.setEnabled(editable);
-		resetNameBtn.setEnabled(editable);
+		applyBtn.setEnabled(canRename);
+		resetNameBtn.setEnabled(canRename);
 		if (editable) {
 			String edited = data.getEditedName(e);
 			nameField.setText(edited.isEmpty() ? e.defaultName : edited);
@@ -291,6 +292,10 @@ public class LeaguePanel extends JPanel {
 			compInfo.setText(edited.isEmpty()
 					? "  Using default game name (" + e.defaultName + "). Edit and click Apply (saved with File > Save)."
 					: "  Edited in EDIT.bin (slot " + e.editIndex + ", default: " + e.defaultName + ").");
+		} else if (canRename) {
+			nameField.setText(e.defaultName);
+			ballSpinner.setValue(0);
+			compInfo.setText("  Menu text only (dt05/dt06, not stored in EDIT.bin). Edit and click Apply.");
 		} else {
 			nameField.setText(e.defaultName);
 			ballSpinner.setValue(0);
@@ -366,48 +371,33 @@ public class LeaguePanel extends JPanel {
 	}
 
 	private void applyCompetition() {
-		if (current == null || data == null || current.editIndex < 0) return;
+		if (current == null || data == null) return;
+		boolean editable = current.editIndex >= 0;
+		if (!editable && !LeagueText.supported(current)) return;
 		String newName = nameField.getText().trim();
-		data.setName(current, newName);
-		data.setBallId(current, ((Number) ballSpinner.getValue()).intValue());
-		String menuNote = syncMenuTexts(newName);
+		if (editable) {
+			data.setName(current, newName);
+			data.setBallId(current, ((Number) ballSpinner.getValue()).intValue());
+		}
+		String menuNote = LeagueText.syncWithPrompt(owner, ed().gameFolder(false), current, newName);
 		compCombo.repaint();
 		showEntry(current);
 		if (menuNote != null) compInfo.setText(menuNote);
 		if (onLeagueChanged != null) onLeagueChanged.run();
-		ed().changed();
+		if (editable) ed().changed();
 	}
 
 	private void resetName() {
-		if (current == null || data == null || current.editIndex < 0) return;
-		data.setName(current, "");
-		String menuNote = syncMenuTexts("");
+		if (current == null || data == null) return;
+		boolean editable = current.editIndex >= 0;
+		if (!editable && !LeagueText.supported(current)) return;
+		if (editable) data.setName(current, "");
+		String menuNote = LeagueText.syncWithPrompt(owner, ed().gameFolder(false), current, "");
 		compCombo.repaint();
 		showEntry(current);
 		if (menuNote != null) compInfo.setText(menuNote);
 		if (onLeagueChanged != null) onLeagueChanged.run();
-		ed().changed();
-	}
-
-	private String syncMenuTexts(String newName) {
-		if (!LeagueText.supported(current)) return null;
-		File game = ed().gameFolder(false);
-		if (game == null) {
-			return "  Updated EDIT.bin only (set Game folder with Kitserver afs2fs so fixed menu names also update in-game).";
-		}
-		try {
-			int n = LeagueText.applyName(game, current, newName);
-			if (n > 0) {
-				return "  Updated EDIT.bin and " + n + " in-game menu text file(s) (dt05/dt06 via afs2fs). Remember File > Save.";
-			}
-			if (n < 0) {
-				return "  Updated EDIT.bin only (attach Kitserver afs2fs so fixed menu names like PES League / WE League also update in-game).";
-			}
-		} catch (IOException ex) {
-			JOptionPane.showMessageDialog(owner, "EDIT.bin updated, but could not update in-game menu texts (dt05/dt06):\n" + ex.getMessage(),
-					"Menu texts", JOptionPane.WARNING_MESSAGE);
-		}
-		return null;
+		if (editable) ed().changed();
 	}
 
 	private void moveTeam(int delta) {

@@ -130,7 +130,16 @@ public class LeagueData {
 		return s.isEmpty() ? e.defaultName : s;
 	}
 
-	/** Sets the competition name (writes both name fields and sets the edited flag). Empty clears it. */
+	/** Originally licensed leagues in PES 2013 OG (byte +186 = 1): Ligue 1, Eredivisie, Liga BBVA. */
+	public static boolean isLicensedByDefault(int editIndex) {
+		return editIndex == 2 || editIndex == 6 || editIndex == 10;
+	}
+
+	/**
+	 * Sets the competition name (writes both name fields, sets the edited flag at +191 bit 0,
+	 * and clears the license lock at +186 so renamed licensed leagues also appear in Master League).
+	 * Empty clears the name and restores the default license flag.
+	 */
 	public void setName(Entry e, String name) {
 		if (e.editIndex < 0) return;
 		int a = compAdr(e.editIndex);
@@ -138,8 +147,13 @@ public class LeagueData {
 		file.putUtf8(a, COMP_NAME_LEN, n);
 		file.putUtf8(a + COMP_NAME_LEN, COMP_NAME_LEN, n);
 		int flags = file.data[a + 191] & 0xFF;
-		if (n.isEmpty()) flags &= ~0x01;
-		else flags |= 0x01;
+		if (n.isEmpty()) {
+			flags &= ~0x01;
+			file.data[a + 186] = (byte) (isLicensedByDefault(e.editIndex) ? 1 : 0);
+		} else {
+			flags |= 0x01;
+			file.data[a + 186] = 0;
+		}
 		file.data[a + 191] = (byte) flags;
 		file.setModified();
 	}
