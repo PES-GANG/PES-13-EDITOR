@@ -53,6 +53,11 @@ public final class LeagueText {
 	public static int[] tableAIds(LeagueData.Entry e) {
 		if (e == null) return null;
 		if (isOtherEuropean(e)) return new int[] { 210 };
+		if (e.editIndex < 0) {
+			if (e.logoEntry == 70) return new int[] { 7 };   // KONAMI Cup
+			if (e.logoEntry == 73) return new int[] { 252 }; // South American Championship
+			return null;
+		}
 		switch (e.editIndex) {
 		case 0:  return new int[] { 105 };      // English League
 		case 1:  return new int[] { 134 };      // English Cup
@@ -83,7 +88,12 @@ public final class LeagueText {
 
 	/** Table B string IDs (dt05 #8/#19 item 187 and dt06 #1..36 item 0), or null if none. */
 	public static int[] tableBIds(LeagueData.Entry e) {
-		if (e == null || e.editIndex < 0) return null;
+		if (e == null) return null;
+		if (e.editIndex < 0) {
+			if (e.logoEntry == 70) return new int[] { 70 };  // KONAMI Cup
+			if (e.logoEntry == 73) return new int[] { 115 }; // South American Championship
+			return null;
+		}
 		switch (e.editIndex) {
 		case 0:  return new int[] { 76 };      // English League
 		case 1:  return new int[] { 85 };      // English Cup

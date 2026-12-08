@@ -32,12 +32,12 @@ public class LeagueTextTest {
 		check(ef.data[adr + 186] == 1, "EDIT.bin restores byte +186 = 1 on reset");
 		check((ef.data[adr + 191] & 1) == 0, "EDIT.bin clears edited flag +191 bit 0");
 
-		// All 23 EDIT.bin competitions + Other European Teams are mapped
+		// All 23 EDIT.bin competitions + Other European Teams + KONAMI Cup + South American Championship are mapped
 		int mapped = 0;
 		for (LeagueData.Entry e : LeagueData.ENTRIES) {
 			if (LeagueText.supported(e)) mapped++;
 		}
-		check(mapped == 24, "All 23 EDIT.bin competitions + Other European Teams mapped (" + mapped + ")");
+		check(mapped == 26, "All 26 mapped competitions supported (" + mapped + ")");
 
 		File game = new File(args.length > 0 ? args[0] : "D:\\PES 2013");
 		File dt05 = new File(new File(game, "img"), "dt05_s.img");

@@ -1,5 +1,13 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.47
+- **Cups tab — participant / eligible teams**: shows which teams play or can qualify for each cup (domestic cups linked
+  to their parent league in `EDIT.bin`, international national-team cups by continent, Copa Libertadores, UEFA club
+  competitions, South American Championship, and KONAMI Cup), and lets you swap clubs in domestic cups directly from the
+  Cups tab.
+- **Fixed misnamed cup entries**: corrected `dt04.img #70` to **KONAMI Cup** (was "Konami Cup / Sudamericana") and
+  `dt04.img #73` to **South American Championship** (was "Club World Cup"), and added both to `LeagueText` (`dt05`/`dt06`).
+
 ## 0.0.46
 - **Master League licensed league renames**: renaming *Ligue 1*, *Eredivisie*, or *Liga BBVA* now clears the `EDIT.bin`
   license lock (`byte +186 = 0`) so the custom name also appears in Master League and Edit Mode (*Reset name* restores it).

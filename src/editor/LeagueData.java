@@ -76,9 +76,19 @@ public class LeagueData {
 		new Entry("Copa Libertadores",  -1, 54,  -1,  0),
 		new Entry("UEFA Europa League", -1, 68,  -1,  0),
 		new Entry("UEFA Super Cup",     -1, 69,  -1,  0),
-		new Entry("Konami Cup / Sudamericana", -1, 70, -1, 0),
-		new Entry("Club World Cup",     -1, 73,  -1,  0)
+		new Entry("KONAMI Cup",         -1, 70,  -1,  0),
+		new Entry("South American Championship", -1, 73, -1, 0)
 	};
+
+	/** For a domestic cup, returns its paired domestic league (whose clubs play the cup), or null. */
+	public static Entry pairedLeague(Entry cup) {
+		if (cup == null || cup.editIndex < 0 || cup.editIndex > 17 || (cup.editIndex & 1) == 0) return null;
+		int leagueEditIdx = cup.editIndex - 1;
+		for (Entry e : ENTRIES) {
+			if (e.editIndex == leagueEditIdx && e.structStart >= 0) return e;
+		}
+		return null;
+	}
 
 	/** Matches a group header name from the Teams list (default, edited, or continent) to a competition entry. */
 	public Entry findByGroupName(String groupName) {
