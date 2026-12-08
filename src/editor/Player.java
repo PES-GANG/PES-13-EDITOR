@@ -35,6 +35,16 @@ public class Player implements Comparable<Player> {
 		return EditFile.s32(buf(), adr);
 	}
 
+	/** Callname ID (offset 112, u32; matches player ID for default players, doc 29). */
+	public int getCallnameId() {
+		return EditFile.s32(buf(), adr + 112);
+	}
+
+	public void setCallnameId(int id) {
+		EditFile.put32(buf(), adr + 112, Math.max(0, id));
+		markModified();
+	}
+
 	public String getName() {
 		return EditFile.utf8(buf(), adr + 50, 46);
 	}

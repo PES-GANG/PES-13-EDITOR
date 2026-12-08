@@ -49,10 +49,12 @@ public class PlayerDialog extends JDialog {
 		tabs.addTab("Abilities", abilities());
 		tabs.addTab("Cards", cards());
 		tabs.addTab("Appearance", appearance());
+		tabs.addTab("Callname", new CallnamePanel(owner, p));
 
 		JButton okB = new JButton("OK");
 		okB.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
+				AdxAudio.stop();
 				for (Runnable r : commits) r.run();
 				ok = true;
 				dispose();
@@ -61,8 +63,14 @@ public class PlayerDialog extends JDialog {
 		JButton cancel = new JButton("Cancel");
 		cancel.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
+				AdxAudio.stop();
 				System.arraycopy(backup, 0, p.buf(), p.adr, backup.length);
 				dispose();
+			}
+		});
+		addWindowListener(new java.awt.event.WindowAdapter() {
+			public void windowClosing(java.awt.event.WindowEvent e) {
+				AdxAudio.stop();
 			}
 		});
 		JPanel south = new JPanel(new FlowLayout(FlowLayout.RIGHT));

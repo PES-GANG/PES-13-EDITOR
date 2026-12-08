@@ -26,7 +26,7 @@ public class FaceModel {
 		float[] x, y, z, u, v;
 		float[] nx, ny, nz;
 		int[] tri; // 3 vertex indices per triangle
-		boolean eyes; // negative U: the game's shared eye texture, drawn procedurally here
+		boolean eyes; // negative U: the game's shared eye texture (not in the .bin), drawn plain dark shaded
 	}
 
 	private static class TransTri {
@@ -350,31 +350,11 @@ public class FaceModel {
 		out[3] = ((c00 >>> 24) & 255) * w00 + ((c10 >>> 24) & 255) * w10 + ((c01 >>> 24) & 255) * w01 + ((c11 >>> 24) & 255) * w11;
 	}
 
-	/** Natural shaded procedural eye texture centered at (-0.5, 0.5). */
-	private static void sampleEye(float u, float v, float[] out) {
-		float du = u + 0.5f, dv = v - 0.5f;
-		float r = (float) Math.sqrt(du * du + dv * dv);
-		float rNorm = r / 0.45f;
-		float scleraShade = clamp(1f - 0.18f * rNorm * rNorm - clamp(-dv * 0.55f, 0f, 0.25f), 0.70f, 1f);
-		float cr = 224f * scleraShade, cg = 212f * scleraShade, cb = 205f * scleraShade;
-		if (r < 0.062f) {
-			cr = 14f; cg = 11f; cb = 10f;
-		} else if (r < 0.142f) {
-			float t = clamp((r - 0.06f) / 0.082f, 0f, 1f);
-			cr = 112f - 38f * t;
-			cg = 74f - 28f * t;
-			cb = 46f - 18f * t;
-		} else if (r < 0.162f) {
-			cr = 38f; cg = 26f; cb = 20f;
-		}
-		float d1 = (du + 0.045f) * (du + 0.045f) + (dv + 0.048f) * (dv + 0.048f);
-		float d2 = (du - 0.055f) * (du - 0.055f) + (dv - 0.052f) * (dv - 0.052f);
-		float hi = clamp((float) Math.exp(-d1 / (2f * 0.022f * 0.022f))
-				+ 0.45f * (float) Math.exp(-d2 / (2f * 0.014f * 0.014f)), 0f, 1f);
-		float inv = 1f - hi;
-		out[0] = cr * inv + 250f * hi;
-		out[1] = cg * inv + 250f * hi;
-		out[2] = cb * inv + 250f * hi;
+	/** Draws the eye mesh plain dark shaded (the game's shared eye texture is not in the face .bin). */
+	private static void sampleEyePlain(float[] out) {
+		out[0] = 66f;
+		out[1] = 50f;
+		out[2] = 42f;
 		out[3] = 255f;
 	}
 
@@ -525,7 +505,7 @@ public class FaceModel {
 							if (z <= depth[at]) continue;
 							float u = w0 * m.u[a] + w1 * m.u[b] + w2 * m.u[c];
 							float v = w0 * m.v[a] + w1 * m.v[b] + w2 * m.v[c];
-							if (m.eyes) sampleEye(u, v, rgba);
+							if (m.eyes) sampleEyePlain(rgba);
 							else sampleBilinear(part, u, v, rgba);
 							if (rgba[3] <= alphaThresh) continue;
 							float nx = w0 * rnx[a] + w1 * rnx[b] + w2 * rnx[c];

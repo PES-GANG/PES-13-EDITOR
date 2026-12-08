@@ -1,5 +1,11 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.48
+- **Edit player > Callname tab**: edit any player's Callname ID (`EDIT.bin` offset 112), search the full commentary
+  callname catalog from `dt0f.img` (`#3003..#3012`, all installed commentary languages), and preview the actual CRI ADX
+  audio clips straight from `dt00_<lang>.img` / `afs2fs` (pure Java ADX decoder, no external tools needed).
+- **3D face preview**: removed the procedural fake eye texture; the eye mesh is now drawn plain dark shaded.
+
 ## 0.0.47
 - **Cups tab — participant / eligible teams**: shows which teams play or can qualify for each cup (domestic cups linked
   to their parent league in `EDIT.bin`, international national-team cups by continent, Copa Libertadores, UEFA club
