@@ -1,5 +1,11 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.50
+- **Tools > Skip network check (`pes2013.exe`)**: patches any `pes2013.exe` (1.00–1.04) to skip the startup Konami
+  network check timeout by zeroing `pes13-pc-gate.winning-eleven.net` (4x) and `pes13pcstun-e.winning-eleven.net` (1x)
+  in `.rdata` (knowledge doc 30). Preserves exact file size, creates an automatic backup (`pes2013.exe.net-orig.bak`),
+  and includes a one-click *Restore backup* button.
+
 ## 0.0.49
 - **Custom callnames (`Edit player > Callname > Add / Replace callname...`)**: add or replace any player's callname
   with **1. Pass** (slot 0) and **2. Shot attempt** (slot 3) audio files (`.wav` or `.adx`). WAV files are encoded

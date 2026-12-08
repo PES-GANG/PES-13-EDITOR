@@ -155,6 +155,13 @@ public class Editor extends JFrame {
 				UpdaterDialog.show(Editor.this);
 			}
 		}));
+		JMenuItem netSkipItem = item("Skip network check (pes2013.exe)...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				NetSkipPatcher.show(Editor.this);
+			}
+		});
+		netSkipItem.setToolTipText("Zeros Konami's offline winning-eleven.net domains in pes2013.exe so the game skips the startup network timeout (backup created first).");
+		tm.add(netSkipItem);
 		tm.addSeparator();
 		JMenuItem decItem = item("Decrypt a save file...", 0, new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
