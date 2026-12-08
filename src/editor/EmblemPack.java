@@ -88,10 +88,16 @@ public class EmblemPack {
 		return String.format("emblem_8080_%04d_%s", teamId, suffix);
 	}
 
-	/** Item of a team's emblem ("_r" first, then "_f"), or -1. */
+	/** Item of a team's emblem ("_f" first: the game ignores an "_r" item when there is an "_f" one), or -1. */
 	public int emblemItem(int teamId) {
-		int k = pack.find(emblemName(teamId, "r"));
-		return k >= 0 ? k : pack.find(emblemName(teamId, "f"));
+		int k = pack.find(emblemName(teamId, "f"));
+		return k >= 0 ? k : pack.find(emblemName(teamId, "r"));
+	}
+
+	/** Teams of the two fictional leagues (PES League and WE League): the game reads their emblems as "_f". */
+	public static boolean isUnlicensed(int teamId) {
+		return (teamId >= 2240 && teamId <= 2255) || (teamId >= 2344 && teamId <= 2357)
+				|| teamId == 2293 || teamId == 2297 || teamId == 2298 || teamId == 2308;
 	}
 
 	public int flagItem(String code) {
@@ -199,7 +205,7 @@ public class EmblemPack {
 			if (t < 0) throw new IOException("The pack has no emblem to copy the format from.");
 			byte[] like = pack.item(t);
 			byte[] we = WeImage.encodeLike(pack.texture(t), im);
-			pack.add(emblemName(teamId, "r"), Afs.repackLike(like, we));
+			pack.add(emblemName(teamId, isUnlicensed(teamId) ? "f" : "r"), Afs.repackLike(like, we));
 		}
 	}
 

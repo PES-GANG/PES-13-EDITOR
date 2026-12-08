@@ -1,5 +1,9 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.39
+- **Emblems of the fictional leagues (PES League, WE League)**: the editor now reads and replaces the `_f` item first
+  (the game ignores an `_r` one when there is an `_f`), and a new emblem for those teams is created as `_f`.
+
 ## 0.0.38
 - **Tools menu cleanup**: removed *Export players to CSV* and *Copa Libertadores teams* (the teams are edited in the
   Teams tab). The dialog's *Restore all* is gone with it; `editor-img-backups\` is still written.
