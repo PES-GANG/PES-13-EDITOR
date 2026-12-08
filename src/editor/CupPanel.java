@@ -303,17 +303,25 @@ public class CupPanel extends JPanel {
 			return;
 		}
 
-		// 3) Copa Santander Libertadores (#54)
+		// 3) Copa Libertadores 2012 & Copa Libertadores 2013 (#54)
 		if (e.logoEntry == 54) {
-			int n = 0;
+			boolean want2013 = e.defaultName.contains("2013");
+			SpecialTeams match = null;
 			for (SpecialTeams st : file.libertadoresList) {
-				for (Team t : st.teams) {
+				if (want2013 && st.label.contains("2013")) { match = st; break; }
+				if (!want2013 && !st.label.contains("2013")) { match = st; break; }
+			}
+			int n = 0;
+			if (match != null) {
+				for (Team t : match.teams) {
 					teamsModel.addElement(String.format("%2d.  %s   (%d)", ++n, t.getName(), t.id));
 				}
+				teamsInfo.setText("  Played by the " + n + " teams of " + match.label + " (" + match.imgName + " #" + match.namesEntry + ").");
+			} else {
+				teamsInfo.setText(want2013
+						? "  Copa Libertadores 2013 requires DLC 6.0 (dt0f.img #1994..2001) and Game folder set."
+						: "  Played by the Copa Libertadores 2012 teams (set Game folder to load them from dt04.img / dt0f.img).");
 			}
-			teamsInfo.setText(n > 0
-					? "  Played by the " + n + " Copa Libertadores teams loaded from dt04.img / DLC 6.0 dt0f.img."
-					: "  Played by the Copa Libertadores teams (set Game folder to load them from dt04.img / dt0f.img).");
 			return;
 		}
 

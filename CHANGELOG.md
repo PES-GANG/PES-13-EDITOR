@@ -1,5 +1,10 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.52
+- **Cups tab — both Copa Libertadores**: separated *Copa Libertadores 2012* (`dt04.img` / `dt0f.img #1985..1992`) and
+  *Copa Libertadores 2013* (DLC 6.0 `dt0f.img #1994..2001`) into their own entries in the Cups tab, each listing its own
+  participant teams.
+
 ## 0.0.51
 - **Fixed `EDIT.bin` competition rename flag (`byte +191 = 0x03`)**: verified by byte-diffing an in-game rename of
   *PES League* — PES 2013 requires **both** bit 0 and bit 1 (`0x03`) at offset `+191` of the 196-byte competition

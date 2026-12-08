@@ -72,8 +72,9 @@ public class LeagueData {
 		new Entry("Asia-Oceanian Cup",  20, 66,  -1,  0),
 		new Entry("International Cup",  22, 67,  -1,  0),
 		// Game-only international / club competitions (logo in dt04.img)
-		new Entry("UEFA Champions League",-1, 53, -1, 0),
-		new Entry("Copa Libertadores",  -1, 54,  -1,  0),
+		new Entry("UEFA Champions League",-1, 53,  -1,  0),
+		new Entry("Copa Libertadores 2012", -1, 54, -1, 0),
+		new Entry("Copa Libertadores 2013", -1, 54, -1, 0),
 		new Entry("UEFA Europa League", -1, 68,  -1,  0),
 		new Entry("UEFA Super Cup",     -1, 69,  -1,  0),
 		new Entry("KONAMI Cup",         -1, 70,  -1,  0),
@@ -113,7 +114,9 @@ public class LeagueData {
 		if (g.contains("africa") || g.contains("áfrica")) return ENTRIES[20]; // African Cup
 		if (g.contains("south america") || g.contains("sudam") || g.contains("north and central")) return ENTRIES[21]; // American Cup
 		if (g.contains("asia") || g.contains("ocean")) return ENTRIES[22]; // Asia-Oceanian Cup
-		if (g.contains("libertadores") || g.contains("latin american") || g.contains("latinoam")) return ENTRIES[25]; // Copa Libertadores
+		if (g.contains("libertadores") || g.contains("latin american") || g.contains("latinoam")) {
+			return g.contains("2013") ? ENTRIES[26] : ENTRIES[25]; // Copa Libertadores 2013 / 2012
+		}
 		if (g.contains("classic") || g.contains("clásic")) return ENTRIES[23]; // International Cup
 		return ENTRIES[0];
 	}
