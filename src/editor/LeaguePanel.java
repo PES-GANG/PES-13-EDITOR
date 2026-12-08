@@ -367,10 +367,13 @@ public class LeaguePanel extends JPanel {
 
 	private void applyCompetition() {
 		if (current == null || data == null || current.editIndex < 0) return;
-		data.setName(current, nameField.getText());
+		String newName = nameField.getText().trim();
+		data.setName(current, newName);
 		data.setBallId(current, ((Number) ballSpinner.getValue()).intValue());
+		String menuNote = syncMenuTexts(newName);
 		compCombo.repaint();
 		showEntry(current);
+		if (menuNote != null) compInfo.setText(menuNote);
 		if (onLeagueChanged != null) onLeagueChanged.run();
 		ed().changed();
 	}
@@ -378,10 +381,33 @@ public class LeaguePanel extends JPanel {
 	private void resetName() {
 		if (current == null || data == null || current.editIndex < 0) return;
 		data.setName(current, "");
+		String menuNote = syncMenuTexts("");
 		compCombo.repaint();
 		showEntry(current);
+		if (menuNote != null) compInfo.setText(menuNote);
 		if (onLeagueChanged != null) onLeagueChanged.run();
 		ed().changed();
+	}
+
+	private String syncMenuTexts(String newName) {
+		if (!LeagueText.supported(current)) return null;
+		File game = ed().gameFolder(false);
+		if (game == null) {
+			return "  Updated EDIT.bin only (set Game folder with Kitserver afs2fs so fixed menu names also update in-game).";
+		}
+		try {
+			int n = LeagueText.applyName(game, current, newName);
+			if (n > 0) {
+				return "  Updated EDIT.bin and " + n + " in-game menu text file(s) (dt05/dt06 via afs2fs). Remember File > Save.";
+			}
+			if (n < 0) {
+				return "  Updated EDIT.bin only (attach Kitserver afs2fs so fixed menu names like PES League / WE League also update in-game).";
+			}
+		} catch (IOException ex) {
+			JOptionPane.showMessageDialog(owner, "EDIT.bin updated, but could not update in-game menu texts (dt05/dt06):\n" + ex.getMessage(),
+					"Menu texts", JOptionPane.WARNING_MESSAGE);
+		}
+		return null;
 	}
 
 	private void moveTeam(int delta) {

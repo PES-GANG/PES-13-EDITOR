@@ -246,19 +246,43 @@ public class CupPanel extends JPanel {
 
 	private void applyCup() {
 		if (current == null || data == null || current.editIndex < 0) return;
-		data.setName(current, nameField.getText());
+		String newName = nameField.getText().trim();
+		data.setName(current, newName);
 		data.setBallId(current, ((Number) ballSpinner.getValue()).intValue());
+		String menuNote = syncMenuTexts(newName);
 		list.repaint();
 		showEntry(current);
+		if (menuNote != null) compInfo.setText(menuNote);
 		ed().changed();
 	}
 
 	private void resetName() {
 		if (current == null || data == null || current.editIndex < 0) return;
 		data.setName(current, "");
+		String menuNote = syncMenuTexts("");
 		list.repaint();
 		showEntry(current);
+		if (menuNote != null) compInfo.setText(menuNote);
 		ed().changed();
+	}
+
+	private String syncMenuTexts(String newName) {
+		if (!LeagueText.supported(current)) return null;
+		File game = ed().gameFolder(false);
+		if (game == null) return null;
+		try {
+			int n = LeagueText.applyName(game, current, newName);
+			if (n > 0) {
+				return "  Updated EDIT.bin and " + n + " in-game menu text file(s) (dt05/dt06 via afs2fs). Remember File > Save.";
+			}
+			if (n < 0) {
+				return "  Updated EDIT.bin only (attach Kitserver afs2fs so fixed menu names also update in-game).";
+			}
+		} catch (IOException ex) {
+			JOptionPane.showMessageDialog(owner, "EDIT.bin updated, but could not update in-game menu texts (dt05/dt06):\n" + ex.getMessage(),
+					"Menu texts", JOptionPane.WARNING_MESSAGE);
+		}
+		return null;
 	}
 
 	private File choosePng(boolean save, String baseName) {

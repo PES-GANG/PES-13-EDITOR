@@ -1,5 +1,11 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.45
+- **In-game league & cup menu names (`dt05_*.img` & `dt06.img`)**: renaming a competition (such as *PES League*,
+  *WE / D2 League*, *English League*, or domestic cups) and clicking *Apply* now updates both `EDIT.bin` and the
+  fixed language text tables (`dt05_*.img` entries 1, 8, 9, 12, 19, 20 and `dt06.img` entries 1–36) through Kitserver
+  `afs2fs`, preserving any other previously renamed leagues. *Reset name* restores that competition's original text.
+
 ## 0.0.44
 - **3D face & hair viewer overhaul** (aligned with knowledge doc 28): perspective projection, 3-point studio lighting
   with KTMDL vertex normals (explicit or smooth welded fallback), bilinear texture filtering, procedural shaded eyes
