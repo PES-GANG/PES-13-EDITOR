@@ -4,7 +4,10 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.MouseAdapter;
@@ -17,6 +20,7 @@ import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -33,11 +37,12 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
+import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
  * Callname tab of Edit player: edits the player's Callname ID (EDIT.bin offset 112),
- * browses all commentary callnames from dt0f.img (#3003..#3012), and plays CRI ADX
- * audio clips directly from dt00_<lang>.img (or afs2fs).
+ * browses all commentary callnames from dt0f.img (#3003..#3012), plays Pass (slot 0)
+ * and Shot attempt (slot 3) CRI ADX clips, and adds/replaces custom callnames via afs2fs.
  */
 public class CallnamePanel extends JPanel {
 	private final JFrame owner;
@@ -94,12 +99,19 @@ public class CallnamePanel extends JPanel {
 				setCallnameId(0);
 			}
 		});
+		JButton addBtn = new JButton("Add / Replace callname...");
+		addBtn.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				addCustomCallname();
+			}
+		});
 
 		JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
 		row1.add(new JLabel("Callname ID:"));
 		row1.add(idSpinner);
 		row1.add(resetBtn);
 		row1.add(clearBtn);
+		if (gameFolder != null) row1.add(addBtn);
 
 		currentLabel = new JLabel(" ");
 		currentLabel.setFont(currentLabel.getFont().deriveFont(Font.BOLD));
@@ -129,7 +141,7 @@ public class CallnamePanel extends JPanel {
 				}
 			});
 			JPanel row3 = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
-			row3.add(new JLabel("Set the game folder (img\\dt0f.img and dt00_*.img) to browse and listen to callnames."));
+			row3.add(new JLabel("Set the game folder (img\\dt0f.img and dt00_*.img) to browse, add and listen to callnames."));
 			row3.add(choose);
 			top.add(row3);
 			add(top, BorderLayout.NORTH);
@@ -146,7 +158,7 @@ public class CallnamePanel extends JPanel {
 			}
 		});
 
-		searchField = new JTextField(18);
+		searchField = new JTextField(16);
 		searchField.getDocument().addDocumentListener(new DocumentListener() {
 			public void insertUpdate(DocumentEvent e) { fillList(); }
 			public void removeUpdate(DocumentEvent e) { fillList(); }
@@ -174,13 +186,14 @@ public class CallnamePanel extends JPanel {
 			public void mouseClicked(MouseEvent e) {
 				if (e.getClickCount() == 2) {
 					Callnames.Entry sel = list.getSelectedValue();
-					if (sel != null && sel.adx.length > 0) playAdx(sel.adx[0]);
+					int adx = sel != null ? sel.firstAdx() : 0;
+					if (adx > 0) playAdx(adx);
 				}
 			}
 		});
 
 		JScrollPane scroll = new JScrollPane(list);
-		scroll.setPreferredSize(new Dimension(560, 290));
+		scroll.setPreferredSize(new Dimension(580, 290));
 
 		add(top, BorderLayout.NORTH);
 		add(scroll, BorderLayout.CENTER);
@@ -206,7 +219,7 @@ public class CallnamePanel extends JPanel {
 		try {
 			catalog = Callnames.load(gameFolder, afs2fs, lang);
 			statusLabel.setText("  " + catalog.entries.size() + " callnames in dt0f.img #" + lang.dt0fEntry
-					+ ". Double-click an entry to preview audio. Saved to EDIT.bin on OK.");
+					+ ". Double-click to play Pass clip. Callname ID is saved to EDIT.bin on OK.");
 		} catch (IOException e) {
 			catalog = null;
 			statusLabel.setText("  Could not load callnames: " + e.getMessage());
@@ -250,15 +263,12 @@ public class CallnamePanel extends JPanel {
 			Callnames.Entry e = catalog.byId.get(id);
 			if (e != null) {
 				currentLabel.setText(e.name + "  (ID " + e.id + ")");
-				for (int i = 0; i < e.adx.length; i++) {
-					final int adxId = e.adx[i];
-					JButton btn = new JButton("Play #" + (i + 1) + " (ADX " + adxId + ")");
-					btn.addActionListener(new ActionListener() {
-						public void actionPerformed(ActionEvent ev) {
-							playAdx(adxId);
-						}
-					});
-					playBtns.add(btn);
+				if (e.passAdx() > 0) addPlayButton("Play Pass (ADX " + e.passAdx() + ")", e.passAdx());
+				if (e.shotAdx() > 0) addPlayButton("Play Shot attempt (ADX " + e.shotAdx() + ")", e.shotAdx());
+				for (int i = 0; i < 6; i++) {
+					if (i != 0 && i != 3 && e.slots[i] > 0) {
+						addPlayButton("Play #" + (i + 1) + " (ADX " + e.slots[i] + ")", e.slots[i]);
+					}
 				}
 			} else {
 				currentLabel.setText("ID " + id + "  (no callname audio in this language)");
@@ -268,6 +278,111 @@ public class CallnamePanel extends JPanel {
 		}
 		playBtns.revalidate();
 		playBtns.repaint();
+	}
+
+	private void addPlayButton(String text, final int adxId) {
+		JButton btn = new JButton(text);
+		btn.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent ev) {
+				playAdx(adxId);
+			}
+		});
+		playBtns.add(btn);
+	}
+
+	private void addCustomCallname() {
+		Callnames.Lang lang = langCombo == null ? null : (Callnames.Lang) langCombo.getSelectedItem();
+		if (lang == null || gameFolder == null) return;
+		if (afs2fs == null || !afs2fs.available()) {
+			JOptionPane.showMessageDialog(this,
+					"Kitserver afs2fs must be attached to add custom callnames (Tools > Kitserver).",
+					"Add callname", JOptionPane.WARNING_MESSAGE);
+			return;
+		}
+
+		int defId = p.getCallnameId() > 0 ? p.getCallnameId() : p.getId();
+		Callnames.Entry curEntry = catalog != null ? catalog.byId.get(defId) : null;
+		String defName = curEntry != null && !curEntry.name.isEmpty() ? curEntry.name : p.getName().toUpperCase();
+
+		JSpinner spId = new JSpinner(new SpinnerNumberModel(Math.max(1, defId), 1, 9999999, 1));
+		JTextField nameTf = new JTextField(defName, 24);
+		final JTextField passTf = new JTextField(26);
+		final JTextField shotTf = new JTextField(26);
+
+		JButton browsePass = browseAudioBtn(passTf, "Choose Pass callname (.wav or .adx)");
+		JButton browseShot = browseAudioBtn(shotTf, "Choose Shot attempt callname (.wav or .adx)");
+
+		JPanel form = new JPanel(new GridBagLayout());
+		GridBagConstraints c = new GridBagConstraints();
+		c.insets = new Insets(4, 4, 4, 4);
+		c.anchor = GridBagConstraints.WEST;
+
+		c.gridx = 0; c.gridy = 0; form.add(new JLabel("Commentary:"), c);
+		c.gridx = 1; c.gridwidth = 2; form.add(new JLabel(lang.toString()), c);
+		c.gridwidth = 1;
+
+		c.gridx = 0; c.gridy = 1; form.add(new JLabel("Callname ID:"), c);
+		c.gridx = 1; c.fill = GridBagConstraints.HORIZONTAL; form.add(spId, c);
+
+		c.gridx = 0; c.gridy = 2; c.fill = GridBagConstraints.NONE; form.add(new JLabel("Display name:"), c);
+		c.gridx = 1; c.gridwidth = 2; c.fill = GridBagConstraints.HORIZONTAL; form.add(nameTf, c);
+		c.gridwidth = 1;
+
+		c.gridx = 0; c.gridy = 3; c.fill = GridBagConstraints.NONE; form.add(new JLabel("1. Pass (.wav/.adx):"), c);
+		c.gridx = 1; c.fill = GridBagConstraints.HORIZONTAL; c.weightx = 1; form.add(passTf, c);
+		c.gridx = 2; c.fill = GridBagConstraints.NONE; c.weightx = 0; form.add(browsePass, c);
+
+		c.gridx = 0; c.gridy = 4; form.add(new JLabel("2. Shot attempt (.wav/.adx):"), c);
+		c.gridx = 1; c.fill = GridBagConstraints.HORIZONTAL; c.weightx = 1; form.add(shotTf, c);
+		c.gridx = 2; c.fill = GridBagConstraints.NONE; c.weightx = 0; form.add(browseShot, c);
+
+		c.gridx = 0; c.gridy = 5; c.gridwidth = 3;
+		JLabel hint = new JLabel("<html><i>WAV files are automatically converted to CRI ADX (24 kHz mono) and written via afs2fs<br>"
+				+ "into " + lang.audioImg + " + dt0f.img #" + lang.dt0fEntry + ". Leave either audio blank to keep/skip it.</i></html>");
+		form.add(hint, c);
+
+		int r = JOptionPane.showConfirmDialog(this, form, "Add / Replace custom callname",
+				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+		if (r != JOptionPane.OK_OPTION) return;
+
+		String pf = passTf.getText().trim(), sf = shotTf.getText().trim();
+		if (pf.isEmpty() && sf.isEmpty()) {
+			JOptionPane.showMessageDialog(this, "Select at least one audio file (Pass or Shot attempt).",
+					"Add callname", JOptionPane.WARNING_MESSAGE);
+			return;
+		}
+		try {
+			byte[] passAdx = pf.isEmpty() ? null : AdxAudio.loadOrEncode(new File(pf));
+			byte[] shotAdx = sf.isEmpty() ? null : AdxAudio.loadOrEncode(new File(sf));
+			int cid = ((Number) spId.getValue()).intValue();
+			Callnames.Entry saved = Callnames.saveCustomCallname(gameFolder, afs2fs, lang, cid, nameTf.getText(), passAdx, shotAdx);
+			setCallnameId(saved.id);
+			loadCatalog();
+			JOptionPane.showMessageDialog(this, "Saved callname \"" + saved.name + "\" (ID " + saved.id + ") via afs2fs:\n"
+					+ (saved.passAdx() > 0 ? "  Pass: " + lang.audioImg + " #" + saved.passAdx() + "\n" : "")
+					+ (saved.shotAdx() > 0 ? "  Shot attempt: " + lang.audioImg + " #" + saved.shotAdx() + "\n" : "")
+					+ "  Index: dt0f.img #" + lang.dt0fEntry + "\n\nRemember File > Save to save the player's Callname ID in EDIT.bin.");
+		} catch (IOException ex) {
+			JOptionPane.showMessageDialog(this, "Could not add callname:\n" + ex.getMessage(),
+					"Add callname", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	private JButton browseAudioBtn(final JTextField target, final String title) {
+		JButton b = new JButton("Browse...");
+		b.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				File start = owner instanceof Editor ? ((Editor) owner).exportFolder() : null;
+				JFileChooser fc = new JFileChooser(start);
+				fc.setDialogTitle(title);
+				fc.setFileFilter(new FileNameExtensionFilter("Audio files (.wav, .adx)", "wav", "adx"));
+				if (fc.showOpenDialog(CallnamePanel.this) != JFileChooser.APPROVE_OPTION) return;
+				File f = fc.getSelectedFile();
+				target.setText(f.getPath());
+				if (owner instanceof Editor) ((Editor) owner).setExportFolder(f.getParentFile());
+			}
+		});
+		return b;
 	}
 
 	private void playAdx(int adxEntry) {

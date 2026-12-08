@@ -1,8 +1,12 @@
 package editor;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 
 import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.LineEvent;
@@ -140,5 +144,163 @@ public final class AdxAudio {
 			}
 			activeClip = null;
 		}
+	}
+
+	/**
+	 * Loads a .adx file (validated as CRI ADX) or converts a .wav file into PES 2013 CRI ADX
+	 * (24,000 Hz mono, 4-bit ADPCM, 18-byte blocks, 500 Hz cutoff).
+	 */
+	public static byte[] loadOrEncode(File f) throws IOException {
+		byte[] raw = Files.readAllBytes(f.toPath());
+		if (raw.length >= 24 && (raw[0] & 0xFF) == 0x80 && (raw[1] & 0xFF) == 0x00) {
+			decode(raw); // validate
+			return raw;
+		}
+		return encodeWav(f);
+	}
+
+	/** Converts any WAV readable by Java Sound into 24,000 Hz mono CRI ADX. */
+	public static byte[] encodeWav(File wavFile) throws IOException {
+		AudioInputStream src;
+		try {
+			src = AudioSystem.getAudioInputStream(wavFile);
+		} catch (Exception e) {
+			throw new IOException("Unsupported audio file (use .wav or .adx): " + e.getMessage(), e);
+		}
+		try {
+			AudioFormat base = src.getFormat();
+			AudioFormat pcmFmt = new AudioFormat(AudioFormat.Encoding.PCM_SIGNED, base.getSampleRate(),
+					16, base.getChannels(), base.getChannels() * 2, base.getSampleRate(), false);
+			AudioInputStream pcmIn = AudioSystem.getAudioInputStream(pcmFmt, src);
+			ByteArrayOutputStream bo = new ByteArrayOutputStream();
+			byte[] buf = new byte[16384];
+			int n;
+			while ((n = pcmIn.read(buf)) > 0) bo.write(buf, 0, n);
+			pcmIn.close();
+			byte[] raw = bo.toByteArray();
+			int ch = pcmFmt.getChannels();
+			int frames = raw.length / (2 * ch);
+			if (frames <= 0) throw new IOException("Empty audio file.");
+			short[] mono = new short[frames];
+			for (int i = 0; i < frames; i++) {
+				int sum = 0;
+				for (int c = 0; c < ch; c++) {
+					int o = (i * ch + c) * 2;
+					sum += (short) ((raw[o] & 0xFF) | (raw[o + 1] << 8));
+				}
+				mono[i] = (short) (sum / ch);
+			}
+			int targetRate = 24000;
+			short[] resampled = resample(mono, (int) Math.round(pcmFmt.getSampleRate()), targetRate);
+			return encodePcm(resampled, targetRate);
+		} finally {
+			src.close();
+		}
+	}
+
+	private static short[] resample(short[] in, int inRate, int outRate) {
+		if (inRate == outRate || in.length < 2) return in;
+		int outLen = Math.max(1, (int) Math.round((long) in.length * (double) outRate / inRate));
+		short[] out = new short[outLen];
+		double step = (double) (in.length - 1) / Math.max(1, outLen - 1);
+		for (int i = 0; i < outLen; i++) {
+			double pos = i * step;
+			int idx = (int) pos;
+			double frac = pos - idx;
+			int s0 = in[idx];
+			int s1 = idx + 1 < in.length ? in[idx + 1] : s0;
+			out[i] = (short) Math.round(s0 + (s1 - s0) * frac);
+		}
+		return out;
+	}
+
+	/** Encodes 16-bit mono PCM samples into standard CRI ADX (4-bit ADPCM, 18-byte blocks). */
+	public static byte[] encodePcm(short[] samples, int sampleRate) {
+		final int cutoff = 500;
+		final int blockSize = 18;
+		final int samplesPerBlock = 32;
+		final int dataOff = 32; // copyrightOff = 28 -> "(c)CRI" at bytes 26..31
+
+		double a = Math.sqrt(2.0) - Math.cos(2.0 * Math.PI * cutoff / sampleRate);
+		double b = Math.sqrt(2.0) - 1.0;
+		double c = (a - Math.sqrt((a + b) * (a - b))) / b;
+		int coef1 = (int) Math.floor(c * 8192.0);
+		int coef2 = (int) Math.floor(-(c * c) * 4096.0);
+
+		int totalSamples = samples.length;
+		int blocks = (totalSamples + samplesPerBlock - 1) / samplesPerBlock;
+		byte[] out = new byte[dataOff + blocks * blockSize + blockSize]; // +18 B end marker
+
+		// CRI ADX v3 header (big-endian)
+		out[0] = (byte) 0x80;
+		out[1] = 0x00;
+		putBe16(out, 2, dataOff - 4);
+		out[4] = 3; // standard ADX
+		out[5] = (byte) blockSize;
+		out[6] = 4; // 4-bit
+		out[7] = 1; // mono
+		putBe32(out, 8, sampleRate);
+		putBe32(out, 12, totalSamples);
+		putBe16(out, 16, cutoff);
+		out[18] = 3; // version 3
+		out[19] = 0; // flags
+		byte[] cri = "(c)CRI".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+		System.arraycopy(cri, 0, out, dataOff - 6, 6);
+
+		int s1 = 0, s2 = 0;
+		int[] pred = new int[samplesPerBlock];
+		for (int blk = 0; blk < blocks; blk++) {
+			int base = blk * samplesPerBlock;
+			int maxErr = 0;
+			int t1 = s1, t2 = s2;
+			for (int i = 0; i < samplesPerBlock; i++) {
+				int target = base + i < totalSamples ? samples[base + i] : 0;
+				int p = (coef1 * t1 + coef2 * t2) >> 12;
+				int err = Math.abs(target - p);
+				if (err > maxErr) maxErr = err;
+				t2 = t1;
+				t1 = target;
+			}
+			int scale = Math.max(1, Math.min(0x7FFF, (maxErr + 6) / 7));
+			int frameOff = dataOff + blk * blockSize;
+			putBe16(out, frameOff, scale - 1);
+
+			for (int i = 0; i < samplesPerBlock; i++) {
+				int target = base + i < totalSamples ? samples[base + i] : 0;
+				int p = (coef1 * s1 + coef2 * s2) >> 12;
+				int diff = target - p;
+				int nib = (int) Math.round((double) diff / scale);
+				if (nib > 7) nib = 7;
+				else if (nib < -8) nib = -8;
+				int samp = nib * scale + p;
+				if (samp > 32767) samp = 32767;
+				else if (samp < -32768) samp = -32768;
+				s2 = s1;
+				s1 = samp;
+				pred[i] = nib & 0x0F;
+			}
+			for (int i = 0; i < 16; i++) {
+				out[frameOff + 2 + i] = (byte) ((pred[i * 2] << 4) | pred[i * 2 + 1]);
+			}
+		}
+
+		// End-of-stream marker
+		int endOff = dataOff + blocks * blockSize;
+		out[endOff] = (byte) 0x80;
+		out[endOff + 1] = 0x01;
+		putBe16(out, endOff + 2, 14);
+		return out;
+	}
+
+	private static void putBe16(byte[] b, int o, int v) {
+		b[o] = (byte) ((v >>> 8) & 0xFF);
+		b[o + 1] = (byte) (v & 0xFF);
+	}
+
+	private static void putBe32(byte[] b, int o, int v) {
+		b[o] = (byte) ((v >>> 24) & 0xFF);
+		b[o + 1] = (byte) ((v >>> 16) & 0xFF);
+		b[o + 2] = (byte) ((v >>> 8) & 0xFF);
+		b[o + 3] = (byte) (v & 0xFF);
 	}
 }

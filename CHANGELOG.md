@@ -1,5 +1,12 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.49
+- **Custom callnames (`Edit player > Callname > Add / Replace callname...`)**: add or replace any player's callname
+  with **1. Pass** (slot 0) and **2. Shot attempt** (slot 3) audio files (`.wav` or `.adx`). WAV files are encoded
+  directly to 24 kHz mono CRI ADX in pure Java (no external tools), written to free ADX slots in `dt00_<lang>.img`
+  and indexed in `dt0f.img` (`#3003..#3012`) through Kitserver `afs2fs`.
+- **Callname preview labels**: playback buttons are now clearly labeled **Play Pass** and **Play Shot attempt**.
+
 ## 0.0.48
 - **Edit player > Callname tab**: edit any player's Callname ID (`EDIT.bin` offset 112), search the full commentary
   callname catalog from `dt0f.img` (`#3003..#3012`, all installed commentary languages), and preview the actual CRI ADX

@@ -97,13 +97,18 @@ public class Afs2fs {
 
 	/** Writes the replacement: into the file the game uses now for that entry, or a new "<prefix>_<entry>.bin". */
 	public File write(String img, int entry, String prefix, byte[] data) throws IOException {
+		return write(img, entry, prefix, ".bin", data);
+	}
+
+	/** Writes the replacement with a chosen extension (e.g. ".adx" for dt00_*.img commentary clips). */
+	public File write(String img, int entry, String prefix, String ext, byte[] data) throws IOException {
 		File root = writeRoot();
 		if (root == null) throw new IOException("afs2fs has no img.dir in " + kitserverFolder.getName() + "\\config.txt.");
 		File target = override(img, entry);
 		if (target == null) {
 			File dir = new File(new File(root, "img"), img);
 			dir.mkdirs();
-			target = new File(dir, prefix.replaceAll("[^A-Za-z0-9-]", "") + "_" + entry + ".bin");
+			target = new File(dir, prefix.replaceAll("[^A-Za-z0-9-]", "") + "_" + entry + ext);
 		}
 		if (target.exists()) backup(target, img);
 		Files.write(target.toPath(), data);
