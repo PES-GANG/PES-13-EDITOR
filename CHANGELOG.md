@@ -1,5 +1,10 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.41
+- **Emblem and logo import** (team emblem, league and cup logos): a flat background is removed (with a preview to keep
+  it instead), empty margins are trimmed and the picture is fitted without stretching. Kits, flags and textures are
+  imported as before.
+
 ## 0.0.40
 - **Move clubs inside a league** by dragging them in the league editor (click a league name in the Teams list).
 - **Sort A-Z** one league or all of them.

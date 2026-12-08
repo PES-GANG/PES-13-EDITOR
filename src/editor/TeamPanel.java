@@ -785,6 +785,7 @@ public class TeamPanel extends JPanel {
 			toPack = r == 1;
 		}
 		java.awt.image.BufferedImage im = readPng();
+		if (im != null) im = ImageFit.prepare(owner, im);
 		if (im == null) return;
 		if (toPack) {
 			try {

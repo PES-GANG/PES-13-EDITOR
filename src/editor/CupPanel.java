@@ -297,6 +297,8 @@ public class CupPanel extends JPanel {
 		try {
 			BufferedImage im = ImageIO.read(src);
 			if (im == null) throw new IOException(src.getName() + " is not an image.");
+			im = ImageFit.prepare(owner, im);
+			if (im == null) return;
 			File out = LeagueData.importLogo(game, current, im);
 			showLogo(current);
 			JOptionPane.showMessageDialog(owner, "Logo written through afs2fs:\n" + out.getPath());
