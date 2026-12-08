@@ -1,5 +1,11 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.51
+- **Fixed `EDIT.bin` competition rename flag (`byte +191 = 0x03`)**: verified by byte-diffing an in-game rename of
+  *PES League* — PES 2013 requires **both** bit 0 and bit 1 (`0x03`) at offset `+191` of the 196-byte competition
+  record to display the edited name in-game. Previously the editor only set `0x01`, causing the game to ignore the
+  `EDIT.bin` rename and keep showing *PES League* / *Liga PES*.
+
 ## 0.0.50
 - **Tools > Skip network check (`pes2013.exe`)**: patches any `pes2013.exe` (1.00–1.04) to skip the startup Konami
   network check timeout by zeroing `pes13-pc-gate.winning-eleven.net` (4x) and `pes13pcstun-e.winning-eleven.net` (1x)

@@ -27,10 +27,10 @@ public class LeagueTextTest {
 		ef.data[adr + 186] = 1;
 		ld.setName(bbva, "LaLiga EA Sports");
 		check(ef.data[adr + 186] == 0, "EDIT.bin licensed league clears byte +186 on rename");
-		check((ef.data[adr + 191] & 1) == 1, "EDIT.bin sets edited flag +191 bit 0");
+		check((ef.data[adr + 191] & 0x03) == 0x03, "EDIT.bin sets edited flags +191 = 0x03");
 		ld.setName(bbva, "");
 		check(ef.data[adr + 186] == 1, "EDIT.bin restores byte +186 = 1 on reset");
-		check((ef.data[adr + 191] & 1) == 0, "EDIT.bin clears edited flag +191 bit 0");
+		check((ef.data[adr + 191] & 0x03) == 0, "EDIT.bin clears edited flags +191 bits 0-1");
 
 		// All 23 EDIT.bin competitions + Other European Teams + KONAMI Cup + South American Championship are mapped
 		int mapped = 0;

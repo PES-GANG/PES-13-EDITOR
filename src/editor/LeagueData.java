@@ -158,10 +158,10 @@ public class LeagueData {
 		file.putUtf8(a + COMP_NAME_LEN, COMP_NAME_LEN, n);
 		int flags = file.data[a + 191] & 0xFF;
 		if (n.isEmpty()) {
-			flags &= ~0x01;
+			flags &= ~0x03;
 			file.data[a + 186] = (byte) (isLicensedByDefault(e.editIndex) ? 1 : 0);
 		} else {
-			flags |= 0x01;
+			flags |= 0x03;
 			file.data[a + 186] = 0;
 		}
 		file.data[a + 191] = (byte) flags;
