@@ -29,6 +29,9 @@ public class Leagues {
 		return load(null);
 	}
 
+	/** True for the game's own lists: their club leagues then follow the EDIT.bin structure, as edited here. */
+	private boolean followsEditBin;
+
 	/** Names of the 23 groups of the game's league table (dt04.img entry 34), in its order. */
 	public static final String[] GAME_GROUPS = { "Europe", "Africa", "North and Central America", "South America",
 			"Asia and Oceania", "Classic teams", "Classic teams (2)", "English League", "Ligue 1", "Serie A", "Eredivisie",
@@ -67,6 +70,7 @@ public class Leagues {
 				l.groups.put(name, ids);
 				if (k < GAME_GROUPS.length) l.gameNames.put(name, GAME_GROUPS[k]);
 			}
+			l.followsEditBin = true;
 			l.source = (ov != null ? ov.getPath() : "dt04.img") + " entry " + GAME_TABLE_ENTRY + " (the game's league table)";
 			return l;
 		} catch (Exception e) {
@@ -164,6 +168,7 @@ public class Leagues {
 		try {
 			InputStream in = Leagues.class.getResourceAsStream("/editor/leagues.txt");
 			if (in != null) l.read(in);
+			l.followsEditBin = true;
 		} catch (IOException e) {
 			// no groups
 		}
@@ -212,7 +217,7 @@ public class Leagues {
 		boolean libPlaced = false;
 		for (Map.Entry<String, List<Integer>> g : groups.entrySet()) {
 			List<Team> ts = new ArrayList<Team>();
-			for (int id : g.getValue()) {
+			for (int id : idsOf(f, g.getKey(), g.getValue())) {
 				Team t = f.teamById.get(id);
 				if (t != null && !t.isLibertadores() && !placed.contains(id)) {
 					ts.add(t);
@@ -239,6 +244,18 @@ public class Leagues {
 		}
 		if (!rest.isEmpty()) out.put(OTHER, rest);
 		return out;
+	}
+
+	private List<Integer> idsOf(EditFile f, String group, List<Integer> listed) {
+		if (!followsEditBin) return listed;
+		LeagueData data = new LeagueData(f);
+		if (!data.hasStructure()) return listed;
+		for (int k = 0; k < LeagueData.CLUB_LEAGUES; k++) {
+			if (!LeagueData.ENTRIES[k].defaultName.equalsIgnoreCase(gameName(group))) continue;
+			List<Integer> ids = data.teamIds(LeagueData.ENTRIES[k]);
+			return ids.isEmpty() ? listed : ids;
+		}
+		return listed;
 	}
 
 	public String groupOf(int teamId) {

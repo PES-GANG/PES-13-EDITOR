@@ -64,7 +64,12 @@ public class LeaguePanel extends JPanel {
 	private final JButton upBtn = new JButton("Move up");
 	private final JButton downBtn = new JButton("Move down");
 	private final JButton swapBtn = new JButton("Swap with another league...");
+	private final JButton sortBtn = new JButton("Sort A-Z");
+	private final JButton sortAllBtn = new JButton("Sort all leagues A-Z");
+	private final JButton menuBtn = new JButton("Use order in team selection...");
+	private final JButton menuRestoreBtn = new JButton("Restore team selection");
 	private final JLabel structInfo = new JLabel(" ");
+	private int dragFrom = -1;
 
 	public LeaguePanel(JFrame owner) {
 		super(new BorderLayout(6, 6));
@@ -151,7 +156,7 @@ public class LeaguePanel extends JPanel {
 		teamsList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		structPanel.add(structInfo, BorderLayout.NORTH);
 		structPanel.add(new JScrollPane(teamsList), BorderLayout.CENTER);
-		JPanel structBtns = new JPanel(new FlowLayout(FlowLayout.LEFT));
+		JPanel structBtns = new JPanel(new GridLayout(0, 3, 4, 4));
 		upBtn.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				moveTeam(-1);
@@ -170,7 +175,51 @@ public class LeaguePanel extends JPanel {
 		structBtns.add(upBtn);
 		structBtns.add(downBtn);
 		structBtns.add(swapBtn);
+		sortBtn.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				sortTeams(false);
+			}
+		});
+		sortAllBtn.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				sortTeams(true);
+			}
+		});
+		menuBtn.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				writeMenu();
+			}
+		});
+		menuRestoreBtn.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				restoreMenu();
+			}
+		});
+		structBtns.add(sortBtn);
+		structBtns.add(sortAllBtn);
+		structBtns.add(menuBtn);
+		structBtns.add(menuRestoreBtn);
 		structPanel.add(structBtns, BorderLayout.SOUTH);
+		teamsList.addMouseListener(new java.awt.event.MouseAdapter() {
+			public void mousePressed(java.awt.event.MouseEvent e) {
+				dragFrom = teamsList.locationToIndex(e.getPoint());
+			}
+
+			public void mouseReleased(java.awt.event.MouseEvent e) {
+				int from = dragFrom, to = teamsList.locationToIndex(e.getPoint());
+				dragFrom = -1;
+				if (data == null || current == null || current.structStart < 0 || from < 0 || to < 0 || from == to
+						|| !teamsList.contains(e.getPoint())) return;
+				data.moveTeam(current, from, to);
+				structureChanged(to);
+			}
+		});
+		// while dragging, keep the dragged club selected instead of following the mouse
+		teamsList.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+			public void mouseDragged(java.awt.event.MouseEvent e) {
+				if (dragFrom >= 0) teamsList.setSelectedIndex(dragFrom);
+			}
+		});
 
 		add(top, BorderLayout.NORTH);
 		add(structPanel, BorderLayout.CENTER);
@@ -224,6 +273,10 @@ public class LeaguePanel extends JPanel {
 			upBtn.setEnabled(false);
 			downBtn.setEnabled(false);
 			swapBtn.setEnabled(false);
+			sortBtn.setEnabled(false);
+			sortAllBtn.setEnabled(false);
+			menuBtn.setEnabled(false);
+			menuRestoreBtn.setEnabled(false);
 			return;
 		}
 		boolean editable = e.editIndex >= 0;
@@ -295,11 +348,15 @@ public class LeaguePanel extends JPanel {
 		upBtn.setEnabled(hasStruct);
 		downBtn.setEnabled(hasStruct);
 		swapBtn.setEnabled(hasStruct);
+		sortBtn.setEnabled(hasStruct);
+		sortAllBtn.setEnabled(hasStruct);
+		menuBtn.setEnabled(hasStruct);
+		menuRestoreBtn.setEnabled(hasStruct);
 		if (!hasStruct) {
 			structInfo.setText("  Cups do not have a fixed club roster in EDIT.bin.");
 			return;
 		}
-		structInfo.setText("  " + e.structSize + " club slots in EDIT.bin (move or swap clubs between leagues).");
+		structInfo.setText("  " + e.structSize + " club slots in EDIT.bin (drag to move, sort, or swap between leagues).");
 		for (int i = 0; i < e.structSize; i++) {
 			int id = data.teamIdAt(e, i);
 			Team t = file.teamById.get(id);
@@ -334,9 +391,62 @@ public class LeaguePanel extends JPanel {
 		int other = idx + delta;
 		if (other < 0 || other >= current.structSize) return;
 		data.swapTeams(current, idx, current, other);
-		showStructure(current);
-		teamsList.setSelectedIndex(other);
+		structureChanged(other);
+	}
+
+	/** Refreshes this list and the Teams list after the league table changed. */
+	private void structureChanged(int select) {
 		ed().changed();
+		if (onLeagueChanged != null) onLeagueChanged.run();
+		showStructure(current);
+		if (select >= 0) {
+			teamsList.setSelectedIndex(select);
+			teamsList.ensureIndexIsVisible(select);
+		}
+	}
+
+	private void sortTeams(boolean all) {
+		if (current == null || data == null || current.structStart < 0 || !data.hasStructure()) return;
+		if (all && JOptionPane.showConfirmDialog(owner, "Order the clubs of all the leagues by name?", "Sort all leagues",
+				JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+		boolean changed = false;
+		if (all) {
+			for (int k = 0; k < LeagueData.CLUB_LEAGUES; k++) changed |= data.sortByName(LeagueData.ENTRIES[k]);
+		} else {
+			changed = data.sortByName(current);
+		}
+		if (changed) {
+			file.setModified();
+			structureChanged(-1);
+		}
+	}
+
+	private void writeMenu() {
+		if (data == null) return;
+		File game = ed().gameFolder(true);
+		if (game == null) return;
+		if (JOptionPane.showConfirmDialog(owner, "Write the club order of all the leagues into the game's team selection\n"
+				+ "(dt04.img #34, through Kitserver afs2fs; the .img is not touched)?\n\nAlso save the EDIT.bin with File > Save.",
+				"Team selection", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+		try {
+			File out = data.writeSelectionMenu(game);
+			JOptionPane.showMessageDialog(owner, "Written:\n" + out.getPath());
+		} catch (IOException ex) {
+			JOptionPane.showMessageDialog(owner, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	private void restoreMenu() {
+		File game = ed().gameFolder(true);
+		if (game == null) return;
+		if (JOptionPane.showConfirmDialog(owner, "Restore the previous team selection (dt04.img #34)?", "Team selection",
+				JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+		try {
+			LeagueData.restoreLogo(game, Leagues.GAME_TABLE_ENTRY); // removes or reverts any dt04.img override
+			if (onLeagueChanged != null) onLeagueChanged.run();
+		} catch (IOException ex) {
+			JOptionPane.showMessageDialog(owner, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+		}
 	}
 
 	private void swapWithAnotherLeague() {
@@ -399,9 +509,7 @@ public class LeaguePanel extends JPanel {
 		int idxB = otherList.getSelectedIndex();
 		if (targetLeague == null || idxB < 0) return;
 		data.swapTeams(current, idx, targetLeague, idxB);
-		showStructure(current);
-		teamsList.setSelectedIndex(idx);
-		ed().changed();
+		structureChanged(idx);
 	}
 
 	private File choosePng(boolean save, String baseName) {

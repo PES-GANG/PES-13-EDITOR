@@ -1,5 +1,11 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.40
+- **Move clubs inside a league** by dragging them in the league editor (click a league name in the Teams list).
+- **Sort A-Z** one league or all of them.
+- The Teams list now follows these changes (game and built-in lists; not `leagues.txt` or patch lists).
+- *Use order in team selection* writes the order to `dt04.img #34` through afs2fs. Not yet confirmed in game.
+
 ## 0.0.39
 - **Emblems of the fictional leagues (PES League, WE League)**: the editor now reads and replaces the `_f` item first
   (the game ignores an `_r` one when there is an `_f`), and a new emblem for those teams is created as `_f`.

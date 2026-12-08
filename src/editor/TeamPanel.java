@@ -49,6 +49,7 @@ public class TeamPanel extends JPanel {
 	private final java.awt.CardLayout rightCards = new java.awt.CardLayout();
 	private final JPanel rightStack = new JPanel(rightCards);
 	private final LeaguePanel leaguePanel;
+	private boolean refilling; // the list is being rebuilt after a league change: keep the league panel as it is
 	private final JLabel emblem = new JLabel("", JLabel.CENTER), flag = new JLabel("", JLabel.CENTER);
 	private final JLabel emblemInfo = new JLabel(" ");
 	private boolean loading;
@@ -59,7 +60,11 @@ public class TeamPanel extends JPanel {
 		this.leaguePanel = new LeaguePanel(owner);
 		this.leaguePanel.setOnLeagueChanged(new Runnable() {
 			public void run() {
-				list.repaint();
+				String group = currentGroup;
+				refilling = true;
+				fill();
+				if (group != null) list.setSelectedValue(group, false);
+				refilling = false;
 			}
 		});
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -89,7 +94,7 @@ public class TeamPanel extends JPanel {
 		});
 		list.addListSelectionListener(new ListSelectionListener() {
 			public void valueChanged(ListSelectionEvent e) {
-				if (e.getValueIsAdjusting()) return;
+				if (e.getValueIsAdjusting() || refilling) return;
 				Object v = list.getSelectedValue();
 				if (v instanceof String) {
 					currentGroup = (String) v;

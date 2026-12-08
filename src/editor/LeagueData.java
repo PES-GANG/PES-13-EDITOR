@@ -181,6 +181,118 @@ public class LeagueData {
 		setTeamIdAt(b, slotB, idA);
 	}
 
+	/** Number of club leagues at the start of {@link #ENTRIES}; league i is group {@code 7 + i} of dt04.img #34. */
+	public static final int CLUB_LEAGUES = 10;
+	private static final int MENU_FIRST_GROUP = 7;
+
+	/** True when the EDIT.bin has the league structure table where it should be. */
+	public boolean hasStructure() {
+		return file.data.length >= STRUCT_OFFSET + STRUCT_COUNT * 2 && file.u16(STRUCT_OFFSET) == 1;
+	}
+
+	/** Team ids of a league in slot order, without empty slots. */
+	public java.util.List<Integer> teamIds(Entry e) {
+		java.util.List<Integer> ids = new java.util.ArrayList<Integer>();
+		for (int i = 0; i < e.structSize; i++) {
+			int id = teamIdAt(e, i);
+			if (id != 0 && id != 0xFFFF) ids.add(id);
+		}
+		return ids;
+	}
+
+	/** Moves a club to another place of its league; the clubs in between shift by one. */
+	public void moveTeam(Entry e, int from, int to) {
+		if (from < 0 || to < 0 || from >= e.structSize || to >= e.structSize || from == to) return;
+		int id = teamIdAt(e, from);
+		int step = to > from ? 1 : -1;
+		for (int i = from; i != to; i += step) setTeamIdAt(e, i, teamIdAt(e, i + step));
+		setTeamIdAt(e, to, id);
+	}
+
+	/**
+	 * Orders a league's clubs by name. Empty slots go last; PES United (199) and WE United (200) keep their places.
+	 * Returns false when the order was already that one.
+	 */
+	public boolean sortByName(Entry e) {
+		java.util.List<Integer> slots = new java.util.ArrayList<Integer>();
+		java.util.List<Integer> ids = new java.util.ArrayList<Integer>();
+		for (int i = 0; i < e.structSize; i++) {
+			int id = teamIdAt(e, i);
+			if (id == 199 || id == 200) continue;
+			slots.add(i);
+			ids.add(id);
+		}
+		final java.text.Collator col = java.text.Collator.getInstance(new java.util.Locale("es"));
+		col.setStrength(java.text.Collator.PRIMARY);
+		java.util.Collections.sort(ids, new java.util.Comparator<Integer>() {
+			public int compare(Integer a, Integer b) {
+				boolean ea = a == 0 || a == 0xFFFF, eb = b == 0 || b == 0xFFFF;
+				if (ea || eb) return ea == eb ? 0 : ea ? 1 : -1;
+				return col.compare(teamName(a), teamName(b));
+			}
+		});
+		boolean changed = false;
+		for (int k = 0; k < slots.size(); k++) {
+			if (teamIdAt(e, slots.get(k)) == ids.get(k)) continue;
+			setTeamIdAt(e, slots.get(k), ids.get(k));
+			changed = true;
+		}
+		return changed;
+	}
+
+	private String teamName(int id) {
+		Team t = file.teamById.get(id);
+		return t != null ? t.getName() : "Team " + id;
+	}
+
+	/**
+	 * Copies the club order of every league into the game's team selection table (dt04.img #34) through afs2fs.
+	 * Refuses when that table does not hold the same clubs as the EDIT.bin (a patch with its own leagues).
+	 */
+	public File writeSelectionMenu(File game) throws IOException {
+		if (!hasStructure()) throw new IOException("This EDIT.bin has no league structure table.");
+		if (Leagues.fromPatch(game) != null) {
+			throw new IOException("This patch takes its team selection from Server\\Files\\leagues, not from dt04.img.");
+		}
+		Afs2fs fs = new Afs2fs(game);
+		if (!fs.available()) throw new IOException("Kitserver afs2fs is required (no kitserver config.txt found).");
+		File ov = fs.override("dt04.img", Leagues.GAME_TABLE_ENTRY);
+		byte[] raw = ov != null ? Files.readAllBytes(ov.toPath())
+				: new Afs(new File(new File(game, "img"), "dt04.img")).raw(Leagues.GAME_TABLE_ENTRY);
+		TexContainer c = TexContainer.parse(Afs.unpack(raw));
+		if (c == null || c.count() < MENU_FIRST_GROUP + CLUB_LEAGUES) throw new IOException("dt04.img #34 is not the league table.");
+		java.util.List<Integer> inMenu = new java.util.ArrayList<Integer>();
+		java.util.List<Integer> inEdit = new java.util.ArrayList<Integer>();
+		for (int k = 0; k < CLUB_LEAGUES; k++) {
+			byte[] it = c.item(MENU_FIRST_GROUP + k);
+			int places = 0;
+			for (int i = 0; i + 1 < it.length; i += 2) {
+				if (Afs.le16(it, i) == 0) continue;
+				inMenu.add(Afs.le16(it, i));
+				places++;
+			}
+			java.util.List<Integer> ids = teamIds(ENTRIES[k]);
+			if (ids.size() != places) {
+				throw new IOException(ENTRIES[k].defaultName + ": the game's menu has " + places + " clubs and the EDIT.bin " + ids.size() + ".");
+			}
+			inEdit.addAll(ids);
+		}
+		java.util.Collections.sort(inMenu);
+		java.util.Collections.sort(inEdit);
+		if (!inMenu.equals(inEdit)) throw new IOException("The game's menu and the EDIT.bin do not have the same clubs in their leagues.");
+		for (int k = 0; k < CLUB_LEAGUES; k++) {
+			int[] at = c.items.get(MENU_FIRST_GROUP + k);
+			java.util.Iterator<Integer> ids = teamIds(ENTRIES[k]).iterator();
+			for (int i = 0; i + 1 < at[1]; i += 2) {
+				if (Afs.le16(c.data, at[0] + i) == 0) continue;
+				int id = ids.next();
+				c.data[at[0] + i] = (byte) id;
+				c.data[at[0] + i + 1] = (byte) (id >> 8);
+			}
+		}
+		return fs.write("dt04.img", Leagues.GAME_TABLE_ENTRY, "leaguetable", Afs.repackLike(raw, c.data));
+	}
+
 	// ---- Competition logos (dt04.img entries 45..73) ----
 
 	/** Raw bytes of a competition logo entry from afs2fs (if overridden) or dt04.img. */
