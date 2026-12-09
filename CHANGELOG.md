@@ -1,5 +1,12 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.53
+- **Add / remove teams of each league** (*Tools > Team selection*, or the league editor): any league of the team
+  selection screen can have more or fewer teams (checked in game with 30 and 16). Written through Kitserver afs2fs.
+  Master League and League mode keep their fixed sizes.
+- Fixed: with the add-on data the game shows the table of `dt0f.img #1982`, not `dt04.img #34`. *Use order in team
+  selection* now works there too.
+
 ## 0.0.52
 - **Cups tab — both Copa Libertadores**: separated *Copa Libertadores 2012* (`dt04.img` / `dt0f.img #1985..1992`) and
   *Copa Libertadores 2013* (DLC 6.0 `dt0f.img #1994..2001`) into their own entries in the Cups tab, each listing its own

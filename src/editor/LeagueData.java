@@ -273,7 +273,7 @@ public class LeagueData {
 	}
 
 	/**
-	 * Copies the club order of every league into the game's team selection table (dt04.img #34) through afs2fs.
+	 * Copies the club order of every league into the game's team selection table (see GameTable) through afs2fs.
 	 * Refuses when that table does not hold the same clubs as the EDIT.bin (a patch with its own leagues).
 	 */
 	public File writeSelectionMenu(File game) throws IOException {
@@ -283,21 +283,12 @@ public class LeagueData {
 		}
 		Afs2fs fs = new Afs2fs(game);
 		if (!fs.available()) throw new IOException("Kitserver afs2fs is required (no kitserver config.txt found).");
-		File ov = fs.override("dt04.img", Leagues.GAME_TABLE_ENTRY);
-		byte[] raw = ov != null ? Files.readAllBytes(ov.toPath())
-				: new Afs(new File(new File(game, "img"), "dt04.img")).raw(Leagues.GAME_TABLE_ENTRY);
-		TexContainer c = TexContainer.parse(Afs.unpack(raw));
-		if (c == null || c.count() < MENU_FIRST_GROUP + CLUB_LEAGUES) throw new IOException("dt04.img #34 is not the league table.");
+		java.util.List<java.util.List<Integer>> groups = GameTable.read(game, false);
 		java.util.List<Integer> inMenu = new java.util.ArrayList<Integer>();
 		java.util.List<Integer> inEdit = new java.util.ArrayList<Integer>();
 		for (int k = 0; k < CLUB_LEAGUES; k++) {
-			byte[] it = c.item(MENU_FIRST_GROUP + k);
-			int places = 0;
-			for (int i = 0; i + 1 < it.length; i += 2) {
-				if (Afs.le16(it, i) == 0) continue;
-				inMenu.add(Afs.le16(it, i));
-				places++;
-			}
+			int places = groups.get(MENU_FIRST_GROUP + k).size();
+			inMenu.addAll(groups.get(MENU_FIRST_GROUP + k));
 			java.util.List<Integer> ids = teamIds(ENTRIES[k]);
 			if (ids.size() != places) {
 				throw new IOException(ENTRIES[k].defaultName + ": the game's menu has " + places + " clubs and the EDIT.bin " + ids.size() + ".");
@@ -307,17 +298,8 @@ public class LeagueData {
 		java.util.Collections.sort(inMenu);
 		java.util.Collections.sort(inEdit);
 		if (!inMenu.equals(inEdit)) throw new IOException("The game's menu and the EDIT.bin do not have the same clubs in their leagues.");
-		for (int k = 0; k < CLUB_LEAGUES; k++) {
-			int[] at = c.items.get(MENU_FIRST_GROUP + k);
-			java.util.Iterator<Integer> ids = teamIds(ENTRIES[k]).iterator();
-			for (int i = 0; i + 1 < at[1]; i += 2) {
-				if (Afs.le16(c.data, at[0] + i) == 0) continue;
-				int id = ids.next();
-				c.data[at[0] + i] = (byte) id;
-				c.data[at[0] + i + 1] = (byte) (id >> 8);
-			}
-		}
-		return fs.write("dt04.img", Leagues.GAME_TABLE_ENTRY, "leaguetable", Afs.repackLike(raw, c.data));
+		for (int k = 0; k < CLUB_LEAGUES; k++) groups.set(MENU_FIRST_GROUP + k, teamIds(ENTRIES[k]));
+		return GameTable.write(game, groups).get(0);
 	}
 
 	// ---- Competition logos (dt04.img entries 45..73) ----

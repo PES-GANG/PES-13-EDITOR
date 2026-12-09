@@ -31,6 +31,8 @@ public class Leagues {
 
 	/** True for the game's own lists: their club leagues then follow the EDIT.bin structure, as edited here. */
 	private boolean followsEditBin;
+	/** The groups as shipped, to tell a league edited in the team selection from an untouched one. */
+	private final Map<String, Set<Integer>> shipped = new LinkedHashMap<String, Set<Integer>>();
 
 	/** Names of the 23 groups of the game's league table (dt04.img entry 34), in its order. */
 	public static final String[] GAME_GROUPS = { "Europe", "Africa", "North and Central America", "South America",
@@ -40,38 +42,23 @@ public class Leagues {
 	public static final int GAME_TABLE_ENTRY = 34;
 
 	/**
-	 * The game's own league table: dt04.img entry 34 (an afs2fs file for it wins), a container whose items
-	 * are lists of u16 team ids (0 = empty place). See docs/12. Returns null when it cannot be read.
+	 * The game's own league table (see {@link GameTable} and docs/12). Returns null when it cannot be read.
 	 */
 	public static Leagues fromGame(File game) {
 		if (game == null) return null;
 		try {
-			Afs2fs fs = new Afs2fs(game);
-			File ov = fs.override("dt04.img", GAME_TABLE_ENTRY);
-			byte[] raw;
-			if (ov != null) raw = java.nio.file.Files.readAllBytes(ov.toPath());
-			else {
-				File img = new File(new File(game, "img"), "dt04.img");
-				if (!img.isFile()) return null;
-				raw = new Afs(img).raw(GAME_TABLE_ENTRY);
-			}
-			TexContainer c = TexContainer.parse(Afs.unpack(raw));
-			if (c == null) return null;
+			List<List<Integer>> table = GameTable.read(game, false), original = GameTable.read(game, true);
 			Leagues l = new Leagues();
-			for (int k = 0; k < c.count(); k++) {
-				byte[] it = c.item(k);
-				List<Integer> ids = new ArrayList<Integer>();
-				for (int i = 0; i + 1 < it.length; i += 2) {
-					int id = Afs.le16(it, i);
-					if (id != 0) ids.add(id);
-				}
+			for (int k = 0; k < table.size(); k++) {
+				List<Integer> ids = table.get(k);
 				String name = k < GAME_GROUPS.length ? GAME_GROUPS[k] : "Group " + (k + 1);
 				if (l.groups.containsKey(name)) name = name + " (" + (k + 1) + ")";
 				l.groups.put(name, ids);
+				l.shipped.put(name, new HashSet<Integer>(original.get(k)));
 				if (k < GAME_GROUPS.length) l.gameNames.put(name, GAME_GROUPS[k]);
 			}
 			l.followsEditBin = true;
-			l.source = (ov != null ? ov.getPath() : "dt04.img") + " entry " + GAME_TABLE_ENTRY + " (the game's league table)";
+			l.source = "the game's team selection table";
 			return l;
 		} catch (Exception e) {
 			return null;
@@ -253,7 +240,11 @@ public class Leagues {
 		for (int k = 0; k < LeagueData.CLUB_LEAGUES; k++) {
 			if (!LeagueData.ENTRIES[k].defaultName.equalsIgnoreCase(gameName(group))) continue;
 			List<Integer> ids = data.teamIds(LeagueData.ENTRIES[k]);
-			return ids.isEmpty() ? listed : ids;
+			if (ids.isEmpty()) return listed;
+			Set<Integer> now = new HashSet<Integer>(listed);
+			// edited in the team selection (neither as shipped nor as in the EDIT.bin): show what the game shows
+			boolean edited = shipped.containsKey(group) && !now.equals(shipped.get(group)) && !now.equals(new HashSet<Integer>(ids));
+			return edited ? listed : ids;
 		}
 		return listed;
 	}

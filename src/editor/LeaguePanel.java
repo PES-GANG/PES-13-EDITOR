@@ -195,6 +195,16 @@ public class LeaguePanel extends JPanel {
 				restoreMenu();
 			}
 		});
+		JButton selectionBtn = new JButton("Add / remove teams...");
+		selectionBtn.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				File game = ed().gameFolder(true);
+				if (game == null || file == null) return;
+				SelectionDialog.show(owner, game, file);
+				if (onLeagueChanged != null) onLeagueChanged.run();
+			}
+		});
+		structBtns.add(selectionBtn);
 		structBtns.add(sortBtn);
 		structBtns.add(sortAllBtn);
 		structBtns.add(menuBtn);
@@ -442,7 +452,7 @@ public class LeaguePanel extends JPanel {
 		File game = ed().gameFolder(true);
 		if (game == null) return;
 		if (JOptionPane.showConfirmDialog(owner, "Write the club order of all the leagues into the game's team selection\n"
-				+ "(dt04.img #34, through Kitserver afs2fs; the .img is not touched)?\n\nAlso save the EDIT.bin with File > Save.",
+				+ "(through Kitserver afs2fs; the .img files are not touched)?\n\nAlso save the EDIT.bin with File > Save.",
 				"Team selection", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
 		try {
 			File out = data.writeSelectionMenu(game);
@@ -455,10 +465,11 @@ public class LeaguePanel extends JPanel {
 	private void restoreMenu() {
 		File game = ed().gameFolder(true);
 		if (game == null) return;
-		if (JOptionPane.showConfirmDialog(owner, "Restore the previous team selection (dt04.img #34)?", "Team selection",
+		if (JOptionPane.showConfirmDialog(owner, "Restore the previous team selection?", "Team selection",
 				JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
 		try {
 			LeagueData.restoreLogo(game, Leagues.GAME_TABLE_ENTRY); // removes or reverts any dt04.img override
+			new Afs2fs(game).remove("dt0f.img", GameTable.DLC_ENTRY);
 			if (onLeagueChanged != null) onLeagueChanged.run();
 		} catch (IOException ex) {
 			JOptionPane.showMessageDialog(owner, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
