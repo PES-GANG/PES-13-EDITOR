@@ -157,6 +157,21 @@ public class Editor extends JFrame {
 				teamPanel.reloadLeagues();
 			}
 		}));
+		tm.add(item("Create new team...", 0, new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (file == null) {
+					JOptionPane.showMessageDialog(Editor.this, "Open an EDIT.bin first.");
+					return;
+				}
+				File game = gameFolder(true);
+				if (game == null || !NewTeamDialog.show(Editor.this, game, file)) return;
+				teamPanel.setFile(file);
+				transferPanel.setFile(file);
+				cupPanel.setFile(file);
+				teamPanel.reloadLeagues();
+				updateTitle();
+			}
+		}));
 		tm.add(item("Kitserver (install, attach, configure)...", 0, new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				KitserverDialog.show(Editor.this);

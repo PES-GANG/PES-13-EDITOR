@@ -66,13 +66,7 @@ public class SelectionDialog extends JDialog {
 		this.game = game;
 		this.file = file;
 		this.groups = table;
-		LeagueData data = new LeagueData(file);
-		for (int k = 0; k < SHOWN; k++) {
-			names[k] = Leagues.GAME_GROUPS[k];
-			for (int e = 0; e < LeagueData.CLUB_LEAGUES; e++) {
-				if (LeagueData.ENTRIES[e].defaultName.equalsIgnoreCase(names[k])) names[k] = data.displayName(LeagueData.ENTRIES[e]);
-			}
-		}
+		System.arraycopy(groupNames(file), 0, names, 0, SHOWN);
 		groupList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		groupList.addListSelectionListener(new ListSelectionListener() {
 			public void valueChanged(ListSelectionEvent e) {
@@ -165,6 +159,19 @@ public class SelectionDialog extends JDialog {
 		fillTeams(-1);
 		setSize(900, 580);
 		setLocationRelativeTo(owner);
+	}
+
+	/** Names of the leagues shown in the team selection, with the names edited in this EDIT.bin. */
+	static String[] groupNames(EditFile file) {
+		LeagueData data = new LeagueData(file);
+		String[] names = new String[SHOWN];
+		for (int k = 0; k < SHOWN; k++) {
+			names[k] = Leagues.GAME_GROUPS[k];
+			for (int e = 0; e < LeagueData.CLUB_LEAGUES; e++) {
+				if (LeagueData.ENTRIES[e].defaultName.equalsIgnoreCase(names[k])) names[k] = data.displayName(LeagueData.ENTRIES[e]);
+			}
+		}
+		return names;
 	}
 
 	private static JButton button(String text, final Runnable action) {

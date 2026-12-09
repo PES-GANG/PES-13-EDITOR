@@ -1,5 +1,10 @@
 # Changelog — PES Editor 2013 AIo
 
+## 0.0.54
+- **Tools > Create new team**: a new club copied from another one (squad, kits, tactics, emblem), with its own name,
+  placed in any league of the team selection (checked in game: selected and played). Needs the add-on data
+  (`dt0f.img`) and Kitserver; press *File > Save* afterwards. The squad shares the players of the copied team.
+
 ## 0.0.53
 - **Add / remove teams of each league** (*Tools > Team selection*, or the league editor): any league of the team
   selection screen can have more or fewer teams (checked in game with 30 and 16). Written through Kitserver afs2fs.
